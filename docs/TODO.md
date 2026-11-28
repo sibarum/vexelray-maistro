@@ -10,9 +10,14 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
+- [ ] Sessions, slice 1 ([sessions.md](sessions.md)): the protocol's records and an elektroq bridge, and the
+      conductor's work moved behind them, host and window talking only through messages over the local transport.
+      Before it: propose the split of `Conductor` and the records, since it touches `Recipes`, the threads and the
+      model's shape.
 - [ ] Ending a strand's process still happens on the GUI thread (New conversation, Abandon, Merge, Ctrl+O):
       `AgentSession.close` waits up to a second for the CLI to exit and two more for its reader. Starting one is the
-      `Talk` job's now; ending one could be too.
+      `Talk` job's now; ending one could be too. Sessions slice 1 moves strands into the host, which settles this
+      there rather than as a fix of its own.
 - [ ] Signing in (guide, *Signing in*), after the status check, card, mid-session expiry and the card's Sign in: the
       account in Settings with Sign out. Also find out whether a CLI already running picks up a sign-in made after it
       started: the message kept on `authentication_failed` goes back to the same process.
@@ -23,7 +28,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
       it, would make them independent of the last run.
 
 - [ ] Agent tools, slice 2 of the tools foundation (agent-tools.md): `Journal`, then `write`, `edit`, `undo`,
-      `history`, through the permission prompt.
+      `history`, through the permission prompt. Waits for sessions: the journal lives in the session host's folder.
+      Its plan, proposed 2026-11-23, still stands otherwise: ops attributed to the strand that made them, missing
+      parents made and journalled, a uniform file's line endings kept, changes confined to the working folder and
+      the session's folder assets, nothing written inside `.git`.
 - [ ] A structured tool result shows in the transcript as its raw JSON, cut off: the CLI hands back the
       `structuredContent` as the result's text (`real-mcp-structured-call.jsonl`), not the summary line beside it.
       The row should show the summary, which Maistro made and can keep by tool-use id.

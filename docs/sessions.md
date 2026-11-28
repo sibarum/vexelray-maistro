@@ -1,0 +1,262 @@
+# Sessions: a host per conversation, its assets and its data
+
+A proposal, agreed in outline on 2026-11-28 and not built yet. It sits under [design.md](design.md), whose
+milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
+what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
+
+## Why
+
+Today every agent is a child of Maistro's window process. Closing the window ends every agent mid-turn, and a crash
+of the window is a crash of the work. Three things follow from moving the agents out:
+
+- **The work outlives the window.** An agent keeps going while Maistro is closed, and the person can stop it without
+  opening Maistro at all.
+- **The window becomes a client**, attached to a session and detached from it at will, through typed messages. The
+  thin client of [orchestration.md](orchestration.md) (a phone, a browser) is then the same messages over another
+  transport, not a second design.
+- **A session gets a definite meaning:** the host process and what it keeps on disk. The journal, blast radius and
+  locks of [agent-tools.md](agent-tools.md) are each "one per session", and now say one per what.
+
+It is also the first real test of the stack's transport-agnostic messaging: `elektroq` has moved typed messages
+between processes over local, Unix-socket, TCP and UDP transports for a while, and nothing in an application has used
+it yet.
+
+On top of the host, a session keeps two lists the person and the agent share: its **assets**, and its **data**, kept
+current by a background fork of the conversation so that it follows the conversation without costing it context.
+
+## The shape
+
+```
+ window (client) ──┐                       ┌── thin client, later (through the relay)
+                   │   typed messages       │
+                   ▼   (elektroq)           ▼
+ ┌──────────────────── session host (one per conversation) ────────────────────┐
+ │  the CLI processes (strands) · toolsets (MCP) · journal · permission asks    │
+ │  the conversation's event log · assets · session data · its forks            │
+ │  notification-area icon: Open in Maistro, Stop                               │
+ └──────────────────────────────────────────────────────────────────────────────┘
+                   │
+                   ▼
+   ~/.maistro/sessions/<id>/   everything the host knows, so a new host can carry on
+```
+
+## The session host
+
+**One host per conversation**, and later one per main agent with its tree of tasks. Not one per strand: a tree of
+ten agents would put ten icons in the notification area. Not one for the machine: one crash would take every
+conversation down, and the icon could no longer stop one of them.
+
+**What it owns:**
+
+- the Claude Code processes, one per strand, with the toolsets they reach over their own pipes. The toolsets must
+  live here: the CLI speaks MCP only to the process that started it.
+- the journal, and every other per-session record of agent-tools.md;
+- the permission asks waiting for an answer;
+- the conversation as an event log, which is what clients fold into what they show;
+- the assets and the session data, and the forks that keep the data current.
+
+**On disk**, under `~/.maistro/sessions/<id>/`, all of it, written as it happens: `session.json` (the strands, each
+one's Claude Code session id, the working folder, the state), the event log, `assets.json`, `data.jsonl`, and the
+journal. Everything a host knows is there, so a new host started on the folder carries on where the last left off.
+Crash recovery and Resume are therefore the same path. Today's saved conversations become these folders; the archive
+moves into the host.
+
+**Started detached.** The window starts a host as a process that does not end with it, and it outlives the window.
+On Windows that means outside any job object the window is in. The host writes a discovery file,
+`~/.maistro/sessions/<id>/host.json`, with its pid and the address it listens on, as the automation sockets do; a
+window opened later reads them to find every running session.
+
+**It needs no window.** It draws nothing. Its one visible part is its icon.
+
+## Clients and the messages
+
+A client attaches to a host, gets a snapshot, and then hears every change as it happens. Several clients may be
+attached at once: two windows, or a window and a thin client.
+
+**Down, client to host:** say (a message to a strand), interrupt, answer (an ask: allow, deny, or allow and keep the
+CLI's standing rule), branch, merge, abandon, stop, and changes to the assets and the data. **Up, host to client:**
+the snapshot on attach, then events, each with a sequence number: a turn added or changed, a strand's activity, an
+ask opened or settled, the account lost, the assets or data changed, the host stopping.
+
+**Snapshot, then events, then reattach from a number.** A client that loses the host and finds it again gives the
+last number it saw and gets what it missed, or a fresh snapshot if the host has let that much go.
+
+**What is folded where.** The host keeps the log; each client folds it into what it shows, with the same pure code
+(`chat/`, `map/`), so a thin client builds the same map from the same events. The model of the window keeps its
+shape for a conversation, and gains one thing: each conversation's connection, *starting*, *attached*, *paused* or
+*gone*.
+
+**The transport is elektroq's**, by the stack's own rule that crossing a lane already has the semantics of crossing
+a wire (vexelray-framework, architecture.md, *What may cross a lane*): message types are records whose codecs are
+generated, so nothing reflects and a native image needs no configuration. The local transport for the first slice,
+the Unix-domain socket transport between processes on one machine (Windows has had `AF_UNIX` since 1803), and TCP
+through the relay later. Only the transport changes between them.
+
+**Signing in stays the window's.** The CLI's credentials are shared by every copy on the machine, so the window's
+check and its sign-in card stand. A host reports a lost sign-in as an event, and holds the message that failed, as
+the conductor does today.
+
+## Paused and Resume
+
+A conversation is in one of four states, which the conversation list and the status line show:
+
+| State | Means | The way on |
+| --- | --- | --- |
+| starting | a host is being started or attached to | — |
+| attached | a host is running and this window hears it | Stop |
+| paused | no host is running; the folder holds everything | Resume |
+| ended | the person ended the conversation; kept to read and resume | Resume |
+
+**Stop**, from the icon or from the window, ends the host: its CLI processes are ended, an open turn is ended as
+interrupted, and the asks waiting are dropped and recorded as such. The window sees the host go and shows the
+conversation as paused, with Resume where the composer's send is.
+
+**Resume** starts a new host on the folder. It resumes each strand's Claude Code session (`--resume <id>`, as Maistro
+does today), and a message said while paused waits, held, and goes when the host is attached, as a message said while
+signed out does.
+
+**A host that dies** is found by its pid: the discovery file names a process that is gone. It is shown as paused
+with the reason, and Resume is the way on, the same as after Stop.
+
+## The icon
+
+One icon per host, where the taskbar keeps them (the notification area on Windows; a process with no window has no
+taskbar button). Its tooltip is the conversation's title and state. Its menu:
+
+- **Open in Maistro**: starts Maistro if it is not running, and shows this conversation.
+- **Stop**: as above.
+
+**An ask with nobody attached** waits, as the CLI does, and the icon says so with a notice; clicking it opens the
+conversation on the ask. Answering from the menu could come later; it would need the ask shown somewhere it can be
+read first.
+
+The icon is vexelray-os's (`Win32Tray`, `BackgroundRun.MenuItem`), which today belongs to a background run. A
+VexelRay application with no window and only an icon is not a thing the framework builds yet: that is a
+framework-notes entry when it is written, not a patch to the stack.
+
+## Assets
+
+A session's assets are what it works on: folders, files, and other resources (a URL, a running VexelRay
+application, a git repository). The person changes the list at any time, in the window; the agent changes it through
+its tools. Each entry has a kind, an address, an optional note, and who added it.
+
+- **A folder does real work.** It is passed to each strand's CLI as `--add-dir`, and it is one of the folders
+  agent-tools.md lets the mutating tools write in, beside the working folder. So the list of assets is also the
+  list of where the agent may change things.
+- **The rest are pointers, not content.** The agent sees the list and reads what it needs with its tools, so an asset
+  costs a line of context, not a file's worth.
+- **A change reaches the agent at its next turn.** A folder added while a CLI is running is given to it when the
+  strand is next started; until then its tools can already write there.
+
+## Session data
+
+Lists of short free-text items, each list under a heading the person names: *Objectives*, *Tasks*, *Requirements*,
+*Decisions*, *Open questions*, offered at first and each one renamed or removed at will. It is the session's current
+state in a form a person reads at a glance and the agent reads when it needs to.
+
+**Kept as a log.** Every change is a line in `data.jsonl`: add, edit, remove or move an item; add, rename, remove or
+move a heading. Each line has who made it (the person, the agent, or the fork) and the version it was made against.
+The current lists are the log folded, so every change can be seen and undone.
+
+**The person's edits win.** A change is made against a version. One that touches an item someone else has changed
+since that version is dropped and reported, not applied over the other. In practice that is the fork losing to the
+person: the fork never undoes what the person just did. It is the same rule `expect_sha256` holds a file write to.
+
+### The fork that keeps it current
+
+After a turn of the main strand ends, the host runs a throwaway copy of the conversation:
+
+```
+claude -p --resume <session> --fork-session --no-session-persistence --tools "" \
+       --mcp-config <only maistro-session> --allowedTools mcp__maistro-session__*
+```
+
+- **It sees the whole conversation and can do one thing.** With no built-in tools and only the `maistro-session`
+  server, it can read and change the session data and nothing else: it cannot read a file, run a program, or say
+  anything to the person. It leaves no session file behind.
+- **Its prompt** says what the data is for, gives it the current lists with their version, and asks it to bring them
+  in line with the conversation: add what was decided or asked for, mark what was done, and change nothing the
+  conversation does not support.
+- **It costs the main strand nothing.** The main agent's context is untouched, which is the point.
+- **What it costs.** A fork reads the whole conversation again. Started as soon as the turn ends, on the same model,
+  its prompt begins with what the main strand just sent, so most of it is read from the prompt cache. A cheaper
+  model would lose that cache; which is cheaper overall is measured, not guessed (see the open questions).
+- **One at a time.** A turn that ends while a fork runs is not given a fork of its own: one more runs when the current
+  one finishes, from the conversation as it is then. A fork that fails is logged and shown as a chip on the data, and
+  touches nothing.
+- **It can be turned off** per session, and run on demand from the window.
+
+### How the main agent uses it
+
+The main agent has `maistro-session` too: `get` to read the lists, and the same changes the fork makes, so it can
+tick off a task itself. It is told the data exists and how to read it, not given it every turn. When a strand is
+resumed, after a pause or a compaction, the data is given to it once, as the start of what it knows.
+
+### Briefs, reports and memory
+
+A task's brief in orchestration.md is its *Objectives* and *Requirements* by another name, and a report's
+`decided` and `next` are *Decisions* and *Tasks*. When the agent tree is built, a task's brief is its session data,
+written by the agent that spawned it, and its reports are made from it, rather than two forms of one thing kept in
+step by hand. The memory graph (design.md, milestone *Memory*) is separate: it keeps what lasts beyond a session;
+this is a session's state now.
+
+## The window
+
+- **The conversation list** shows each conversation's state, and the running ones first.
+- **The context pane** gets its first real sections: the assets, and the session data with its headings, each list
+  editable in place, the fork's changes marked as its own, and a chip when the fork is running or failed.
+- **A paused conversation** reads as it was, with Resume in the composer's place.
+
+## The framework
+
+Three gaps, each to go in `docs/framework-notes.md` at the moment its workaround is written, as the project's rules
+require:
+
+- **elektroq has nowhere to attach in an application.** The framework ruled on 2026-11-16 that an extension is a
+  component in a starter (vexelray-framework, TODO.md, *the extension seam*), and no starter for elektroq exists.
+  Maistro writes the bridge as its own component, and the note proposes it as the starter.
+- **No application without a window.** The host uses vexelray-os's icon directly.
+- **Reading a socket is a source.** The window reads the host's messages on a `@Source`, as the Inspector's
+  `LinkRows` reads its link; that is a precedent, not a gap.
+
+## What it changes in the code
+
+- **`Conductor` splits.** Its lanes, the CLI sessions, the toolset and the asks move into the host; what folds events
+  into the `Model` stays in the window. Today's `AgentListener` callbacks, which change the model directly, become
+  events sent to clients.
+- **`Recipes`** gains the client part and loses the toolset; the host has wiring of its own. The model's shape gains
+  each conversation's connection state.
+- **Threads.** The host's CLI readers and tool threads are as they are today. The window gains one source thread per
+  attached host, which commits to the model as the conductor's events do now. Nothing new runs in the frame loop.
+- **The archive** moves into the host, and saved conversations become session folders.
+- **The test stand-in** `src/test/relay/` is renamed before the real relay is built (design.md's open question).
+
+## Slices, in order
+
+1. **The split in one process.** The protocol's records and the elektroq bridge; the conductor's work moved behind
+   them, host and window talking only through messages over the local transport. Every test stays headless; nothing
+   visible changes. This proves the split before any process is involved.
+2. **The host as its own process**, over a Unix-domain socket: started detached, found by its discovery file,
+   attached to, detached from. Closing the window leaves the agent working; opening it again shows where it got to.
+3. **Stop, paused and Resume**, from the window and from the icon, and a host that died found and shown as paused.
+4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
+5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
+6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
+7. **The fork**, and its measured cost.
+
+Then the rest of the tools foundation (agent-tools.md, slice 2 on), with a session meaning a host.
+
+Each slice gets unit tests and an `ottermate` check. From slice 2, a check starts the window, closes it while a turn
+runs, opens it again and looks: the same turn, finished.
+
+## Open questions
+
+- **Per conversation, or per main?** Per conversation now. When a main has a tree of tasks, the tasks could live in
+  main's host or each in its own; the icon count says main's.
+- **The fork's model and frequency.** The same model after every turn, with its cache, against a cheaper model less
+  often; measured on real conversations before it is fixed.
+- **Two clients and one ask.** The first answer wins and the other client sees it settled; whether a second
+  window should even be offered the buttons is open.
+- **The local socket's safety.** A Unix-domain socket under the person's profile is reachable only by their own
+  processes on Windows and elsewhere; whether a host should also check the peer's user is open.
+- **How long an ended conversation's folder is kept**, which is agent-tools.md's journal retention question too.

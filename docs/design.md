@@ -1,11 +1,12 @@
 # Maistro design
 
 What Maistro is for, how it is built, and the order it is built in. This is the top of the design: when another
-document disagrees with this one, this one wins, and the other is fixed. The detail lives in four documents
+document disagrees with this one, this one wins, and the other is fixed. The detail lives in five documents
 under it:
 
 | Document | Covers |
 | --- | --- |
+| [sessions.md](sessions.md) | the session host each conversation runs in, the window as its client, paused and Resume, assets, session data |
 | [orchestration.md](orchestration.md) | main, task and subtask agents, reports and digests, compaction, several mains, the relay |
 | [agent-tools.md](agent-tools.md) | the toolsets the agents act through, the journal and undo, blast radius, the watcher, locks |
 | [engineering-charter.md](engineering-charter.md) | how every agent builds; given to each one as part of its system prompt |
@@ -69,12 +70,17 @@ These decide between designs. When two designs both work, the one that keeps mor
      the filesystem: checkouts, docs, briefs, reports, exported memory  (auditable)
 ```
 
+- **Sessions.** Agents do not run in the window's process. Each conversation has a session host, a process of its
+  own with an icon in the notification area, which owns its agents, toolsets and journal and outlives the window;
+  the window is a client that attaches to it through typed messages. (The diagram above shows the parts as one box;
+  the host is where the agents, toolsets and journal live.) ([sessions.md](sessions.md))
 - **Agents.** Each agent is a Claude Code CLI process that Maistro runs in streaming mode: a strand. Strands form
   trees: a main, its tasks, their subtasks. There may be several mains, each with its own memory.
   ([orchestration.md](orchestration.md))
-- **Toolsets.** Each is an MCP server inside Maistro's process, reached over the CLI's own pipes. Which toolsets an
+- **Toolsets.** Each is an MCP server inside the session host's process, reached over the CLI's own pipes. Which toolsets an
   agent is given depends on its role, so a subtask has no `spawn`. ([agent-tools.md](agent-tools.md))
-- **The journal.** One per session, recording every change any toolset makes, so that each can be undone.
+- **The journal.** One per session (a session host and its folder), recording every change any toolset makes, so
+  that each can be undone.
 - **Coordination.** Blast radius (how hot each folder is, from the edits made in it), the native folder watcher
   (changes made by others), and advisory locks.
 - **Memory.** Each main has its own graph of memories and typed relationships, kept as an append-only log. It can
@@ -175,29 +181,40 @@ Known gaps are in [TODO.md](TODO.md).
 One at a time. Each milestone is finished, seen working under `ottermate`, and written up in
 [retrospective.md](retrospective.md) before the next starts. The slices inside each are in the detail documents.
 
-1. **Tools foundation.** Several MCP servers in one toolset; structured results. Filesystem reads, then the
+1. **Sessions.** The session host each conversation runs in, the window as its client over elektroq, closing the
+   window without stopping the agent, Stop, paused and Resume from the window and the icon; then assets, session
+   data, and the fork that keeps the data current ([sessions.md](sessions.md)).
+2. **Tools foundation.** Several MCP servers in one toolset; structured results. Filesystem reads, then the
    journal with `write`, `edit` and `undo`; diffs; `move`, `copy`, `delete`, `mkdir`; `run` on a shared argv
    launcher.
-2. **Git.** Read-only tools first, then the ones that change things, with house rules and ref undo; `push` last.
-3. **Memory.** The per-main graph, its log and tools, and export and open.
-4. **The agent tree.** Strands with roles and parents; the `team` toolset (`spawn`, `ask`, `report`, `tasks`,
-   `stop`), listed by role; briefs and reports as files; the digest; the main's compaction into memory. Today's
-   branches become tasks.
-5. **The map as the project.** Task nodes, their states, and the digest moving them; the context stream for the
+3. **Git.** Read-only tools first, then the ones that change things, with house rules and ref undo; `push` last.
+4. **Memory.** The per-main graph, its log and tools, and export and open.
+5. **The agent tree.** Strands with roles and parents; the `team` toolset (`spawn`, `ask`, `report`, `tasks`,
+   `stop`), listed by role; briefs and reports as files, the brief being the task's session data; the digest; the
+   main's compaction into memory. Today's branches become tasks.
+6. **The map as the project.** Task nodes, their states, and the digest moving them; the context stream for the
    agent on screen; the action timeline with Undo.
-6. **Learned retrieval.** Cutting episodes from the journal, `run`, git and reports; text search over them first;
+7. **Learned retrieval.** Cutting episodes from the journal, `run`, git and reports; text search over them first;
    then the base embedding model in process, with its index; then local fine-tuning, evaluation and promotion;
    then auto-fetch.
-7. **Coordination.** Blast radius from the journals and from Claude Code transcripts; the native watcher on
+8. **Coordination.** Blast radius from the journals and from Claude Code transcripts; the native watcher on
    Windows, then Linux and macOS; `external_changes`; locks.
-8. **Driving the apps.** The acting `ottermate` tools (`click`, `type`, `key`, `settle`, `await`) through the
+9. **Driving the apps.** The acting `ottermate` tools (`click`, `type`, `key`, `settle`, `await`) through the
    permission prompt, and live app panes.
-9. **The browser.** Reading tools first, then acting, then `eval`.
-10. **Across devices.** The relay, device enrolment, placing tasks on other machines, and the thin client.
+10. **The browser.** Reading tools first, then acting, then `eval`.
+11. **Across devices.** The relay, device enrolment, placing tasks on other machines, and the thin client.
 
-The order follows dependencies. The tree needs tools to act with and memory to compact into. The map needs the
-tree. Learned retrieval needs the episodes that the journal, `run`, git and reports record. Coordination matters once several agents write at once. The relay comes last, because everything it
-carries must exist first.
+The order follows dependencies. Sessions come first because every per-session record after them (the journal,
+blast radius, locks) needs to know what a session is, and because the thin client of the last milestone is the
+session host's own messages over another transport. The tree needs tools to act with and memory to compact into. The
+map needs the tree. Learned retrieval needs the episodes that the journal, `run`, git and reports record.
+Coordination matters once several agents write at once. The relay comes last, because everything it carries must
+exist first.
+
+**The one exception to one at a time.** Slice 1 of the tools foundation (filesystem reads) was built before
+sessions were designed, on 2026-11-22. Sessions were then put first, on 2026-11-28, because the foundation's next
+slice is the journal, which is per session. The foundation resumes at its slice 2 once sessions are done, and its
+retrospective covers both slices' work.
 
 ## Open questions
 

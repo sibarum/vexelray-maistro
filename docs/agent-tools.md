@@ -50,7 +50,8 @@ The tools remove the shell from the path. That fixes most of this by constructio
 
 ## The toolsets
 
-The tools come in six toolsets. Each is its own MCP server in Maistro's process, so the agent sees
+The tools come in six toolsets. Each is its own MCP server in the session host's process
+([sessions.md](sessions.md)), so the agent sees
 `mcp__maistro-fs__read`, `mcp__maistro-git__commit` and so on. The human can then grant a whole toolset at once
 (`mcp__maistro-git__*`), and a tool's name says where it belongs. `Toolset` serves several servers from one config
 file.
@@ -270,7 +271,8 @@ are reported, never silently replaced. Long output is cut with a count of what w
 
 ## Undo: the journal
 
-Each Maistro session has a journal under `~/.maistro/journal/<session>/`:
+Each session has a journal in its folder, `~/.maistro/sessions/<id>/journal/` ([sessions.md](sessions.md): a
+session is a session host and what it keeps on disk):
 
 - `ops.jsonl`, one line per operation: `{op, tool, at, paths, before: {sha256|absent}, after: {sha256|absent}}`.
 - `blobs/<sha256>`, the content each `before` refers to, stored once however often it recurs.
