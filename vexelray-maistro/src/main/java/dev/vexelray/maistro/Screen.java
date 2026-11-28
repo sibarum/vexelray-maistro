@@ -35,17 +35,17 @@ final class Screen {
     private final Actions actions;
     private final Session session;
     private final Archive archive;
-    private final Conductor conductor;
+    private final Client client;
 
     Screen(Gui gui, Keymap keys, Model model, Ui ui, Actions actions, Session session, Archive archive,
-           Conductor conductor, Sender<Intent> intents) {
+           Client client, Sender<Intent> intents) {
         this.gui = gui;
         this.model = model;
         this.ui = ui;
         this.actions = actions;
         this.session = session;
         this.archive = archive;
-        this.conductor = conductor;
+        this.client = client;
         commands(keys, intents);
     }
 
@@ -115,12 +115,12 @@ final class Screen {
 
     @Subscribe
     public void accountChecked(Work.AccountChecked checked) {
-        conductor.accountChecked(checked.check(), checked.account());
+        client.accountChecked(checked.check(), checked.account());
     }
 
     @Subscribe
     public void signInLink(Work.SignInLink link) {
-        conductor.signInLink(link.attempt(), link.url());
+        client.signInLink(link.attempt(), link.url());
     }
 
     @Subscribe

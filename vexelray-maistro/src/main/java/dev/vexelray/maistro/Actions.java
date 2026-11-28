@@ -10,8 +10,8 @@ import sibarum.atchung.Sender;
  * Every command Maistro has. The chords for them are {@link Screen}'s, declared in its keymap.
  *
  * <p>Commands arrive on the GUI thread: a chord, a press, a submitted composer, each heard in the frame. So nothing here
- * waits. Talking to the agent's process is the {@link Conductor}'s, which never blocks the caller on it, so a slow
- * start of Claude Code is a slow reply rather than a frozen window. Reading the disk and asking the CLI whether it is
+ * waits. Talking to the agent is the {@link Client}'s, a message to the session host that never blocks the caller,
+ * so a slow start of Claude Code is a slow reply rather than a frozen window. Reading the disk and asking the CLI whether it is
  * signed in are jobs' ({@link Work}): this sends the request, and {@link Screen} hands the reply back to the method
  * here that acts on it, on the GUI thread again.
  */
@@ -19,26 +19,26 @@ final class Actions {
 
     private final Model model;
     private final Ui ui;
-    private final Conductor conductor;
+    private final Client client;
     private final Archive archive;
     private final Sender<Work.AccountCheck> checks;
     private final Sender<Work.SignIn> signIns;
     private final Sender<Work.StopSignIn> stopSignIns;
 
-    Actions(Model model, Ui ui, Conductor conductor, Archive archive, Sender<Work.AccountCheck> checks,
+    Actions(Model model, Ui ui, Client client, Archive archive, Sender<Work.AccountCheck> checks,
             Sender<Work.SignIn> signIns, Sender<Work.StopSignIn> stopSignIns) {
         this.model = model;
         this.ui = ui;
-        this.conductor = conductor;
+        this.client = client;
         this.archive = archive;
         this.checks = checks;
         this.signIns = signIns;
         this.stopSignIns = stopSignIns;
-        ui.conversation().onSend(conductor::send);
-        ui.conversation().onAnswer(conductor::answer);
-        ui.conversation().onAlways(conductor::answerAlways);
+        ui.conversation().onSend(client::send);
+        ui.conversation().onAnswer(client::answer);
+        ui.conversation().onAlways(client::answerAlways);
         ui.conversation().onResume(this::resume);
-        ui.conversation().onStrands(conductor::show, this::merge, conductor::abandon);
+        ui.conversation().onStrands(client::show, this::merge, client::abandon);
         ui.context().onBranch(this::branch);
         ui.conversation().onCheckAccount(this::checkAccount);
         ui.conversation().onSignIn(this::signIn, this::cancelSignIn);
@@ -46,38 +46,38 @@ final class Actions {
 
     /** Ask Claude Code whether it is signed in. At startup, and on Check again; the answer is {@link CheckAccount}'s. */
     void checkAccount() {
-        checks.send(conductor.checkAccount());
+        checks.send(client.checkAccount());
     }
 
     /** Sign Claude Code in, in the browser, with {@code method}: the sign-in card's buttons. */
     void signIn(AuthLogin.Method method) {
-        signIns.send(conductor.signIn(method));
+        signIns.send(client.signIn(method));
     }
 
     /** Stop the sign-in in progress: the card's Cancel. */
     void cancelSignIn() {
-        if (conductor.cancelSignIn()) {
+        if (client.cancelSignIn()) {
             stopSignIns.send(new Work.StopSignIn());
         }
     }
 
     /** A sign-in ended; signed in, ask the CLI again, which is what says so. */
     void signInEnded(Work.SignInEnded ended) {
-        if (conductor.signInEnded(ended.attempt(), ended.stopped(), ended.signedIn(), ended.problem())) {
+        if (client.signInEnded(ended.attempt(), ended.stopped(), ended.signedIn(), ended.problem())) {
             checkAccount();
         }
     }
 
     /** Merge branch {@code id} into the main strand, or say why not. */
     void merge(String id) {
-        if (!conductor.merge(id)) {
+        if (!client.merge(id)) {
             ui.alert();
         }
     }
 
     /** Start a branch from the focused node, and put the keyboard in the composer to say its first thing. */
     void branch() {
-        if (conductor.branch().isEmpty()) {
+        if (!client.branch()) {
             ui.alert();
         } else {
             ui.conversation().focusComposer();
@@ -86,7 +86,7 @@ final class Actions {
 
     /** Start a new conversation, unless the agent is in the middle of a turn; then say why not. */
     void newConversation() {
-        if (conductor.restart()) {
+        if (client.restart()) {
             ui.conversation().focusComposer();
         } else {
             ui.alert();
@@ -146,7 +146,7 @@ final class Actions {
             ui.alert();
             return;
         }
-        if (conductor.resume(c)) {
+        if (client.resume(c)) {
             ui.conversation().focusComposer();
         } else {
             ui.alert();
@@ -158,7 +158,7 @@ final class Actions {
         if (model.doc().library().open()) {
             closeConversations();
         } else if (model.doc().busy()) {
-            conductor.interrupt();
+            client.interrupt();
         }
     }
 }

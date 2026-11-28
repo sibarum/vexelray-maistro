@@ -1,6 +1,6 @@
 # Sessions: a host per conversation, its assets and its data
 
-A proposal, agreed in outline on 2026-11-28 and not built yet. It sits under [design.md](design.md), whose
+Agreed in outline on 2026-11-28. Slice 1, the split in one process, is built; the rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -93,8 +93,8 @@ the Unix-domain socket transport between processes on one machine (Windows has h
 through the relay later. Only the transport changes between them.
 
 **Signing in stays the window's.** The CLI's credentials are shared by every copy on the machine, so the window's
-check and its sign-in card stand. A host reports a lost sign-in as an event, and holds the message that failed, as
-the conductor does today.
+check and its sign-in card stand. A host reports a lost sign-in as an event, and holds the message that failed. The window tells the host whether
+the account holds messages back (`AccountState`) whenever it changes; the host does the holding and the letting go.
 
 ## Paused and Resume
 
@@ -236,6 +236,13 @@ require:
 1. **The split in one process.** The protocol's records and the elektroq bridge; the conductor's work moved behind
    them, host and window talking only through messages over the local transport. Every test stays headless; nothing
    visible changes. This proves the split before any process is involved.
+   *Built 2026-11-28.* The host is `host/` (`Host`, its `Lane`s, `HostServer` on the in-VM transport), the records
+   `wire/` (intrabuf, since elektro-Q's own records allow no lists), the window's side `Client` and `Fold`. Things
+   it settled that this page did not: the host names branches; a message carries how many news items it told, so
+   a merge landing while it is written is not lost; a `Turn` carries its tool call's id and its ask's id, so the
+   host never needs a turn number; `Sync` is a barrier a test (and later a reattaching window) waits on; the event
+   log is let go at each new or resumed conversation. The archive and the account check stay in the window for
+   now.
 2. **The host as its own process**, over a Unix-domain socket: started detached, found by its discovery file,
    attached to, detached from. Closing the window leaves the agent working; opening it again shows where it got to.
 3. **Stop, paused and Resume**, from the window and from the icon, and a host that died found and shown as paused.

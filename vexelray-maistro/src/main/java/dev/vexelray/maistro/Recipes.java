@@ -9,6 +9,9 @@ import dev.vexelray.gui.core.app.AppHome;
 import dev.vexelray.gui.core.app.Settings;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.widget.TitleBar;
+import dev.vexelray.maistro.host.HostServer;
+import dev.vexelray.maistro.host.SessionHost;
+import dev.vexelray.maistro.host.Launch;
 import dev.vexelray.maistro.tools.AppTools;
 import dev.vexelray.maistro.tools.Apps;
 import dev.vexelray.maistro.tools.McpServer;
@@ -96,24 +99,32 @@ final class Recipes {
     }
 
     /**
-     * The agent: Claude Code, run as a child process in its streaming mode, and what turns its events into changes
-     * to the session. Built with the model and nothing graphical, so it exists before the tree; it starts no process
-     * until the first message is sent, so a tree built headless for a test never launches one. Starting one is the
-     * {@link Talk} job's, reached through {@code deliveries}, so the GUI thread never waits on a process.
+     * The session host: the agents, a Claude Code process for each strand, with the tools they reach, and the events
+     * they make (docs/sessions.md). It knows nothing of the window; the {@link Client} attaches to it over an elektro-Q
+     * conduit, and everything between them is a message. For now it lives in this process, on the in-VM transport,
+     * under a name of its own so two trees built in one test run never meet; it starts no process until a message is
+     * sent and the account lets it go, so a tree built headless for a test never launches one.
      *
      * <p>Each launch option is a setting, so {@code --claude=C:/path/claude.exe}, {@code --model=opus} or
      * {@code --permissionMode=acceptEdits} on the command line changes it for one run. An empty {@code claude}
      * looks for the CLI on {@code PATH} and then in the Claude desktop app's own copy.
      */
     @Provides
-    Conductor conductor(Model model,
-                        @Setting(value = "claude", def = "") String claude,
-                        @Setting(value = "model", def = "") String agentModel,
-                        @Setting(value = "permissionMode", def = "default") String permissionMode,
-                        @Setting(value = "cwd", def = "") String cwd,
-                        Sender<Work.Deliver> deliveries) {
-        return new Conductor(model, new Conductor.Launch(claude, agentModel, permissionMode, cwd), toolset(cwd),
-                deliveries);
+    SessionHost host(@Setting(value = "claude", def = "") String claude,
+                    @Setting(value = "model", def = "") String agentModel,
+                    @Setting(value = "permissionMode", def = "default") String permissionMode,
+                    @Setting(value = "cwd", def = "") String cwd) {
+        return HostServer.start("maistro-session-" + java.util.UUID.randomUUID(),
+                new Launch(claude, agentModel, permissionMode, cwd), toolset(cwd));
+    }
+
+    /**
+     * The window's side of the session: attached to the host, it sends the human's commands and folds the host's
+     * events into the model, and it checks Claude Code's account, which is the machine's rather than a session's.
+     */
+    @Provides
+    Client client(Model model, SessionHost host, @Setting(value = "claude", def = "") String claude) {
+        return Client.connect(model, host.endpoint(), claude);
     }
 
     /**
@@ -122,7 +133,7 @@ final class Recipes {
      * ({@link AppTools}), and {@code maistro-fs}, which reads files and folders ({@link FileTools}), relative paths
      * taken from {@code cwd} as the agent's are. Every tool here only reads, so all run without asking. Their config
      * file and the pictures {@code shot} passes through live under the application's home; nothing is written until
-     * a process starts. Owned, and closed, by the conductor.
+     * a process starts. Owned, and closed, by the host.
      */
     private static Toolset toolset(String cwd) {
         AppHome home = AppHome.of(Maistro.APP);
@@ -147,8 +158,8 @@ final class Recipes {
 
     /** Every command. The chords for them, zoom's among them, are {@link Screen}'s. */
     @Provides
-    Actions actions(Model model, Ui ui, Conductor conductor, Archive archive, Sender<Work.AccountCheck> checks,
+    Actions actions(Model model, Ui ui, Client client, Archive archive, Sender<Work.AccountCheck> checks,
                     Sender<Work.SignIn> signIns, Sender<Work.StopSignIn> stopSignIns) {
-        return new Actions(model, ui, conductor, archive, checks, signIns, stopSignIns);
+        return new Actions(model, ui, client, archive, checks, signIns, stopSignIns);
     }
 }

@@ -1,0 +1,278 @@
+package dev.vexelray.maistro.host;
+
+import dev.vexelray.maistro.agent.AgentEvent;
+import dev.vexelray.maistro.agent.Json;
+import dev.vexelray.maistro.tools.McpServer;
+import dev.vexelray.maistro.tools.Toolset;
+import dev.vexelray.maistro.wire.Down;
+import dev.vexelray.maistro.wire.Up;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import sibarum.elektro.queue.message.MessageType;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.LongFunction;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The host with no window and no wire: commands are called as the server would call them, a process's events are fed
+ * to a lane as its reader would, and what comes out is the list of events. Work the host hands its executor waits in a
+ * queue until the test runs it, so "a message starts nothing until a drain runs" can be seen.
+ */
+class HostTest {
+
+    @TempDir
+    Path home;
+
+    private final List<Up.Event> events = new ArrayList<>();
+    private final List<Runnable> queued = new ArrayList<>();
+    private Host host;
+
+    /** Every event, numbered in the order made; {@code over} marks one that started the log again. */
+    private final class Recorded implements Events {
+
+        private long seq;
+
+        @Override
+        public synchronized <T extends Up.Event> void emit(MessageType<T> type, LongFunction<T> event) {
+            events.add(event.apply(++seq));
+        }
+
+        @Override
+        public synchronized <T extends Up.Event> void startOver(MessageType<T> type, LongFunction<T> event) {
+            events.add(event.apply(++seq));
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
+        host = new Host(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, new Recorded(),
+                queued::add);
+    }
+
+    @AfterEach
+    void tearDown() {
+        host.close();
+    }
+
+    private <T> List<T> of(Class<T> kind) {
+        return events.stream().filter(kind::isInstance).map(kind::cast).toList();
+    }
+
+    private void runQueued() {
+        List<Runnable> now = new ArrayList<>(queued);
+        queued.clear();
+        now.forEach(Runnable::run);
+    }
+
+    private static Down.Say say(String strand, String text) {
+        return new Down.Say(strand, text, text, List.of(), 0);
+    }
+
+    private boolean saysNotFound() {
+        return of(Up.Failed.class).stream().anyMatch(f -> f.text().startsWith("Claude Code was not found"));
+    }
+
+    @Test
+    void untilAClientSaysOtherwiseAMessageIsHeld() {
+        host.say(say(Host.MAIN, "hello"));
+        assertTrue(of(Up.HumanSaid.class).getFirst().held());
+        assertTrue(queued.isEmpty(), "nothing is on its way to a process");
+
+        host.account(false);
+        assertEquals(1, of(Up.Released.class).size());
+        assertEquals(1, queued.size(), "let go, it is delivered");
+    }
+
+    @Test
+    void sayingSomethingStartsNothingAndAsksForOneDrain() {
+        host.account(false);
+        host.say(say(Host.MAIN, "one"));
+        host.say(say(Host.MAIN, "two"));
+        assertEquals(List.of("one", "two"), of(Up.HumanSaid.class).stream().map(Up.HumanSaid::text).toList());
+        assertFalse(of(Up.HumanSaid.class).getFirst().held());
+        assertEquals(1, queued.size(), "one drain carries both");
+        assertFalse(saysNotFound(), "nothing looked for the CLI on the thread commands arrive on");
+    }
+
+    @Test
+    void theDrainIsWhatLooksForTheCli() {
+        host.account(false);
+        host.say(say(Host.MAIN, "one"));
+        runQueued();
+        assertTrue(saysNotFound());
+    }
+
+    @Test
+    void aMessageAfterADrainAsksForAnother() {
+        host.account(false);
+        host.say(say(Host.MAIN, "one"));
+        runQueued();
+        host.say(say(Host.MAIN, "two"));
+        assertEquals(1, queued.size());
+    }
+
+    @Test
+    void eventsAreNumberedInTheOrderTheyWereMade() {
+        host.say(say(Host.MAIN, "one"));
+        host.lane(Host.MAIN).onTextDelta(new AgentEvent.TextDelta(0, "a", ""));
+        host.lane(Host.MAIN).onTextDelta(new AgentEvent.TextDelta(0, "b", ""));
+        assertEquals(List.of(1L, 2L, 3L), events.stream().map(Up.Event::seq).toList());
+        assertEquals(Host.MAIN, events.getLast().strand());
+    }
+
+    /** As the CLI ends a turn it could not take for want of a sign-in (real-not-logged-in.jsonl). */
+    private void notLoggedIn() {
+        String why = "Not logged in · Please run /login";
+        host.lane(Host.MAIN).onApiError(new AgentEvent.ApiError(Host.AUTHENTICATION_FAILED, why));
+        host.lane(Host.MAIN).onResult(new AgentEvent.Result(false, "success", why, "s-1", 0, 0, 0, 1,
+                new AgentEvent.Usage(0, 0, 0, 0), "", Json.parse("{}")));
+    }
+
+    @Test
+    void losingTheSignInKeepsTheMessageThatFailedAndHoldsWhatComesNext() {
+        host.account(false);
+        host.say(say(Host.MAIN, "one"));
+        host.lane(Host.MAIN).wrote("one");
+        host.say(say(Host.MAIN, "two"));
+        host.lane(Host.MAIN).wrote("two");
+        notLoggedIn();
+
+        Up.SignInLost lost = of(Up.SignInLost.class).getFirst();
+        assertTrue(lost.kept());
+        assertEquals(1, lost.later(), "the one that failed is the one with a message said after it");
+        Up.TurnEnded ended = of(Up.TurnEnded.class).getFirst();
+        assertTrue(ended.waiting());
+        assertTrue(ended.signedOut(), "the sign-in card says it; the end of the turn says nothing more");
+        assertTrue(host.holds());
+
+        host.say(say(Host.MAIN, "three"));
+        assertTrue(of(Up.HumanSaid.class).getLast().held());
+    }
+
+    @Test
+    void signingInAgainSendsTheKeptMessage() {
+        host.account(false);
+        host.say(say(Host.MAIN, "hello"));
+        runQueued();                              // the drain is done with; here it finds no CLI
+        host.lane(Host.MAIN).wrote("hello");      // as if it had written it
+        notLoggedIn();
+        assertTrue(queued.isEmpty());
+
+        host.account(false);
+        assertEquals(1, of(Up.Released.class).size());
+        assertEquals(1, queued.size());
+    }
+
+    @Test
+    void anotherErrorIsANote() {
+        host.lane(Host.MAIN).onApiError(new AgentEvent.ApiError("rate_limit", "Slow down"));
+        assertEquals("Slow down", of(Up.Note.class).getFirst().text());
+        assertTrue(of(Up.SignInLost.class).isEmpty());
+    }
+
+    @Test
+    void thinkingIsSaidOnceARun() {
+        host.lane(Host.MAIN).onThinkingDelta(new AgentEvent.ThinkingDelta(0, "hm", ""));
+        host.lane(Host.MAIN).onThinkingDelta(new AgentEvent.ThinkingDelta(0, "hm", ""));
+        host.lane(Host.MAIN).onTextDelta(new AgentEvent.TextDelta(0, "So.", ""));
+        host.lane(Host.MAIN).onThinkingDelta(new AgentEvent.ThinkingDelta(0, "hm", ""));
+        assertEquals(2, of(Up.Thinking.class).size());
+    }
+
+    @Test
+    void aToolsResultIsSaidOnlyForACallItSawStart() {
+        host.lane(Host.MAIN).onToolResult(new AgentEvent.ToolResult("tu0", "x", Json.parse("null"), false, ""));
+        host.lane(Host.MAIN).onToolUse(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"ls\"}"),
+                ""));
+        host.lane(Host.MAIN).onToolResult(new AgentEvent.ToolResult("tu1", "a\nb", Json.parse("null"), false, ""));
+        assertEquals("ls", of(Up.ToolStarted.class).getFirst().detail());
+        assertEquals(List.of("tu1"), of(Up.ToolEnded.class).stream().map(Up.ToolEnded::toolUseId).toList());
+        assertEquals("a …", of(Up.ToolEnded.class).getFirst().preview());
+    }
+
+    @Test
+    void anAskNamesItsCallOnlyIfTheLaneSawIt() {
+        host.lane(Host.MAIN).onToolUse(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{}"), ""));
+        host.lane(Host.MAIN).onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{}"), "tu1",
+                Json.parse("{}")));
+        host.lane(Host.MAIN).onPermissionRequest(new AgentEvent.PermissionRequest("r2", "Write", Json.parse("{}"), "tu9",
+                Json.parse("{}")));
+        List<Up.AskOpened> asks = of(Up.AskOpened.class);
+        assertEquals("tu1", asks.get(0).toolUseId());
+        assertEquals("", asks.get(1).toolUseId(), "a call this process never started gets a turn of its own");
+    }
+
+    @Test
+    void anAnswerGoesOnlyToAnOpenAsk() {
+        host.lane(Host.MAIN).onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{}"), "",
+                Json.parse("{}")));
+        host.answer(Host.MAIN, "r9", true);
+        assertTrue(of(Up.Failed.class).isEmpty(), "no such ask: nothing to say");
+        host.answer(Host.MAIN, "r1", true);
+        assertTrue(of(Up.Failed.class).getFirst().text().contains("process has gone"));
+        host.answer(Host.MAIN, "r1", true);
+        assertEquals(1, of(Up.Failed.class).size(), "a second answer does nothing");
+    }
+
+    @Test
+    void branchesAreNamedInTurnAndAgainAfterANewConversation() {
+        host.branch("a");
+        host.branch("a");
+        assertEquals(List.of("b1", "b2"), of(Up.Branched.class).stream().map(Up.Branched::strand).toList());
+        host.restart();
+        assertEquals(1, of(Up.Restarted.class).size());
+        host.branch("a");
+        assertEquals("b1", of(Up.Branched.class).getLast().strand());
+    }
+
+    @Test
+    void aWorkingBranchIsNotMergedAndHoldsOffANewConversation() {
+        host.account(false);
+        host.branch("a");
+        host.say(say("b1", "go"));          // queued for its process: a turn on its way
+        host.merge("b1");
+        assertTrue(of(Up.Merged.class).isEmpty());
+        assertEquals(Host.BRANCH_BUSY, of(Up.Status.class).getLast().text());
+        host.restart();
+        assertTrue(of(Up.Restarted.class).isEmpty());
+        assertEquals(Host.BUSY, of(Up.Status.class).getLast().text());
+    }
+
+    @Test
+    void anAbandonedBranchSaysAndDeliversNothingMore() {
+        host.account(false);
+        host.branch("a");
+        Lane b1 = host.lane("b1");
+        host.say(say("b1", "go"));
+        host.abandon("b1");
+        assertEquals(1, of(Up.Abandoned.class).size());
+        int before = events.size();
+        runQueued();
+        b1.onTextDelta(new AgentEvent.TextDelta(0, "late", ""));
+        assertEquals(before, events.size(), "nothing from a retired lane, not even a missing CLI");
+        host.abandon(Host.MAIN);
+        assertEquals(1, of(Up.Abandoned.class).size(), "the main strand cannot be abandoned");
+    }
+
+    @Test
+    void aConversationThatCannotBeReadIsNotResumed() {
+        host.resume("not json");
+        assertTrue(of(Up.Resumed.class).isEmpty());
+        assertTrue(of(Up.Status.class).getFirst().text().startsWith("Could not open that conversation"));
+    }
+
+    @Test
+    void aToolCallIsDescribedByWhatItActsOn() {
+        assertEquals("src/Main.java", Host.describe("Read", Json.parse("{\"file_path\":\"src/Main.java\"}")));
+        assertEquals("{\"x\":1}", Host.describe("Other", Json.parse("{\"x\":1}")));
+    }
+}

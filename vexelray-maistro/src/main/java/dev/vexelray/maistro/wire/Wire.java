@@ -1,0 +1,104 @@
+package dev.vexelray.maistro.wire;
+
+import sibarum.elektro.queue.message.ArrayMessageRegistry;
+import sibarum.elektro.queue.message.MessageRegistry;
+import sibarum.elektro.queue.message.MessageType;
+
+import java.util.function.Consumer;
+
+/**
+ * The session wire's message types, and the registry both ends build their conduits on. One place, so a host and a
+ * client cannot register different sets. The records are {@link Down}'s and {@link Up}'s; their codecs are generated
+ * by intrabuf's processor, so nothing here reflects.
+ */
+public final class Wire {
+
+    private Wire() {
+    }
+
+    // ---- down
+
+    public static final MessageType<Down.Attach> ATTACH = MessageType.of(Down_AttachIntrabuf.CODEC, Down.Attach.class);
+    public static final MessageType<Down.Sync> SYNC = MessageType.of(Down_SyncIntrabuf.CODEC, Down.Sync.class);
+    public static final MessageType<Down.Synced> SYNCED = MessageType.of(Down_SyncedIntrabuf.CODEC, Down.Synced.class);
+    public static final MessageType<Down.AccountState> ACCOUNT_STATE =
+            MessageType.of(Down_AccountStateIntrabuf.CODEC, Down.AccountState.class);
+    public static final MessageType<Down.Say> SAY = MessageType.of(Down_SayIntrabuf.CODEC, Down.Say.class);
+    public static final MessageType<Down.Interrupt> INTERRUPT =
+            MessageType.of(Down_InterruptIntrabuf.CODEC, Down.Interrupt.class);
+    public static final MessageType<Down.Answer> ANSWER = MessageType.of(Down_AnswerIntrabuf.CODEC, Down.Answer.class);
+    public static final MessageType<Down.AnswerAlways> ANSWER_ALWAYS =
+            MessageType.of(Down_AnswerAlwaysIntrabuf.CODEC, Down.AnswerAlways.class);
+    public static final MessageType<Down.Branch> BRANCH = MessageType.of(Down_BranchIntrabuf.CODEC, Down.Branch.class);
+    public static final MessageType<Down.Merge> MERGE = MessageType.of(Down_MergeIntrabuf.CODEC, Down.Merge.class);
+    public static final MessageType<Down.Abandon> ABANDON =
+            MessageType.of(Down_AbandonIntrabuf.CODEC, Down.Abandon.class);
+    public static final MessageType<Down.Restart> RESTART =
+            MessageType.of(Down_RestartIntrabuf.CODEC, Down.Restart.class);
+    public static final MessageType<Down.Resume> RESUME = MessageType.of(Down_ResumeIntrabuf.CODEC, Down.Resume.class);
+
+    // ---- up
+
+    public static final MessageType<Up.HumanSaid> HUMAN_SAID =
+            MessageType.of(Up_HumanSaidIntrabuf.CODEC, Up.HumanSaid.class);
+    public static final MessageType<Up.Released> RELEASED =
+            MessageType.of(Up_ReleasedIntrabuf.CODEC, Up.Released.class);
+    public static final MessageType<Up.Started> STARTED = MessageType.of(Up_StartedIntrabuf.CODEC, Up.Started.class);
+    public static final MessageType<Up.Thinking> THINKING =
+            MessageType.of(Up_ThinkingIntrabuf.CODEC, Up.Thinking.class);
+    public static final MessageType<Up.TextDelta> TEXT_DELTA =
+            MessageType.of(Up_TextDeltaIntrabuf.CODEC, Up.TextDelta.class);
+    public static final MessageType<Up.AssistantText> ASSISTANT_TEXT =
+            MessageType.of(Up_AssistantTextIntrabuf.CODEC, Up.AssistantText.class);
+    public static final MessageType<Up.ToolStarted> TOOL_STARTED =
+            MessageType.of(Up_ToolStartedIntrabuf.CODEC, Up.ToolStarted.class);
+    public static final MessageType<Up.ToolEnded> TOOL_ENDED =
+            MessageType.of(Up_ToolEndedIntrabuf.CODEC, Up.ToolEnded.class);
+    public static final MessageType<Up.AskOpened> ASK_OPENED =
+            MessageType.of(Up_AskOpenedIntrabuf.CODEC, Up.AskOpened.class);
+    public static final MessageType<Up.AskSettled> ASK_SETTLED =
+            MessageType.of(Up_AskSettledIntrabuf.CODEC, Up.AskSettled.class);
+    public static final MessageType<Up.Note> NOTE = MessageType.of(Up_NoteIntrabuf.CODEC, Up.Note.class);
+    public static final MessageType<Up.Failed> FAILED = MessageType.of(Up_FailedIntrabuf.CODEC, Up.Failed.class);
+    public static final MessageType<Up.SignInLost> SIGN_IN_LOST =
+            MessageType.of(Up_SignInLostIntrabuf.CODEC, Up.SignInLost.class);
+    public static final MessageType<Up.TurnEnded> TURN_ENDED =
+            MessageType.of(Up_TurnEndedIntrabuf.CODEC, Up.TurnEnded.class);
+    public static final MessageType<Up.ProcessEnded> PROCESS_ENDED =
+            MessageType.of(Up_ProcessEndedIntrabuf.CODEC, Up.ProcessEnded.class);
+    public static final MessageType<Up.Branched> BRANCHED =
+            MessageType.of(Up_BranchedIntrabuf.CODEC, Up.Branched.class);
+    public static final MessageType<Up.Merged> MERGED = MessageType.of(Up_MergedIntrabuf.CODEC, Up.Merged.class);
+    public static final MessageType<Up.Abandoned> ABANDONED =
+            MessageType.of(Up_AbandonedIntrabuf.CODEC, Up.Abandoned.class);
+    public static final MessageType<Up.Restarted> RESTARTED =
+            MessageType.of(Up_RestartedIntrabuf.CODEC, Up.Restarted.class);
+    public static final MessageType<Up.Resumed> RESUMED = MessageType.of(Up_ResumedIntrabuf.CODEC, Up.Resumed.class);
+    public static final MessageType<Up.Status> STATUS = MessageType.of(Up_StatusIntrabuf.CODEC, Up.Status.class);
+
+    /** Every type, down and up: a test walks this to round-trip each one. */
+    public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
+            ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
+            RESTART, RESUME,
+            HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
+            ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
+            ABANDONED, RESTARTED, RESUMED, STATUS);
+
+    /** A registry holding every session message type. */
+    public static MessageRegistry registry() {
+        ArrayMessageRegistry r = new ArrayMessageRegistry();
+        for (MessageType<?> t : ALL) {
+            r.register(t);
+        }
+        return r;
+    }
+
+    /**
+     * Where a handler for one type of message is put: a conduit's subscription, or in a test, a table that calls it
+     * on the spot. Lets the code that handles the messages be written once for both.
+     */
+    public interface Hearing {
+
+        <T> void on(MessageType<T> type, Consumer<T> handler);
+    }
+}

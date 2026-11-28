@@ -125,10 +125,10 @@ record Doc(List<Strand> strands, String showing, Panes panes, Mind mind, String 
             return new Strand(id, from, label, transcript, activity, busy, agent, graph, more);
         }
 
-        /** The news has been told. */
-        Strand told() {
-            return news.isEmpty() ? this : new Strand(id, from, label, transcript, activity, busy, agent, graph,
-                    List.of());
+        /** The first {@code n} news items have been told; any that came after the message was written stay. */
+        Strand told(int n) {
+            return n <= 0 || news.isEmpty() ? this : new Strand(id, from, label, transcript, activity, busy, agent,
+                    graph, news.subList(Math.min(n, news.size()), news.size()));
         }
     }
 
@@ -343,9 +343,12 @@ record Doc(List<Strand> strands, String showing, Panes panes, Mind mind, String 
             return new Layout.Size(node.shownLabel().length() * CHAR + PAD, HEIGHT);
         }
 
-        /** The human spoke: a new turn, and the anchor, used, is let go. */
-        Mind spoke() {
-            return new Mind(graph, positions, turn + 1, "");
+        /**
+         * The human spoke: a new turn. The anchor is the window's, let go when the message was written
+         * ({@link #unanchored}); one picked since is for the next message, so it stays.
+         */
+        Mind said() {
+            return new Mind(graph, positions, turn + 1, anchor);
         }
 
         /**

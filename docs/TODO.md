@@ -10,14 +10,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 1 ([sessions.md](sessions.md)): the protocol's records and an elektroq bridge, and the
-      conductor's work moved behind them, host and window talking only through messages over the local transport.
-      Before it: propose the split of `Conductor` and the records, since it touches `Recipes`, the threads and the
-      model's shape.
-- [ ] Ending a strand's process still happens on the GUI thread (New conversation, Abandon, Merge, Ctrl+O):
-      `AgentSession.close` waits up to a second for the CLI to exit and two more for its reader. Starting one is the
-      `Talk` job's now; ending one could be too. Sessions slice 1 moves strands into the host, which settles this
-      there rather than as a fix of its own.
+- [ ] Sessions, slice 2 ([sessions.md](sessions.md)): the host as its own process, over a Unix-domain socket, started
+      detached and found by its discovery file; closing the window leaves the agent working. The archive moves into
+      the host with it (saved conversations become session folders), and the host's event log, kept whole since the
+      last new conversation, needs a snapshot to start a late client from rather than every text delta since.
 - [ ] Signing in (guide, *Signing in*), after the status check, card, mid-session expiry and the card's Sign in: the
       account in Settings with Sign out. Also find out whether a CLI already running picks up a sign-in made after it
       started: the message kept on `authentication_failed` goes back to the same process.

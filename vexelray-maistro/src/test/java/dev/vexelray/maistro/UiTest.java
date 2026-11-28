@@ -5,6 +5,8 @@ import dev.vexelray.framework.shell.VexelApplication;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.chat.Turn;
+import dev.vexelray.maistro.host.Host;
+import dev.vexelray.maistro.host.Lane;
 import dev.vexelray.maistro.map.Edge;
 import dev.vexelray.maistro.map.MapGraph;
 import dev.vexelray.maistro.map.Node;
@@ -21,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Maistro's real tree, built headless by the generated wiring (no window, no GPU), with Claude Code's events fed to
- * the {@link Conductor} by hand in the order the CLI sends them. No process is started: nothing here sends.
+ * the session host's lanes by hand in the order the CLI sends them, and what the host makes of them folded back
+ * over the real wire before each look. No process is started: the account is never checked here, so it holds.
  */
 class UiTest {
 
@@ -37,6 +40,76 @@ class UiTest {
     @AfterEach
     void dispose() {
         shell.disposer().close();
+    }
+
+    private Host host() {
+        return wiring.host().host();
+    }
+
+    /** Wait until everything the host made of what came before is folded into the model. */
+    private void sync() {
+        try {
+            assertTrue(wiring.client().sync(), "the host answered, and its events were folded");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    /** {@code e}, as strand {@code strand}'s process would say it, and what the host makes of it folded. */
+    private void feed(String strand, AgentEvent e) {
+        host().lane(strand).onEvent(e);
+        sync();
+    }
+
+    private void send(String text) {
+        wiring.client().send(text);
+        sync();
+    }
+
+    private void answer(long turn, boolean allow) {
+        wiring.client().answer(turn, allow);
+        sync();
+    }
+
+    private void answerAlways(long turn, int n) {
+        wiring.client().answerAlways(turn, n);
+        sync();
+    }
+
+    private void show(String id) {
+        wiring.client().show(id);
+    }
+
+    /** Branch from the focus: the new branch's id once it is made, or empty if refused. */
+    private String branch() {
+        boolean asked = wiring.client().branch();
+        sync();
+        return asked ? wiring.model().doc().shown().id() : "";
+    }
+
+    private boolean merge(String id) {
+        boolean asked = wiring.client().merge(id);
+        sync();
+        return asked;
+    }
+
+    private boolean abandon(String id) {
+        boolean asked = wiring.client().abandon(id);
+        sync();
+        return asked;
+    }
+
+    private boolean restart() {
+        boolean asked = wiring.client().restart();
+        sync();
+        return asked;
+    }
+
+    private boolean resume(dev.vexelray.maistro.archive.Conversation c) {
+        boolean asked = wiring.client().resume(c);
+        sync();
+        return asked;
     }
 
     private static void eventually(String what, BooleanSupplier test) throws InterruptedException {
@@ -59,18 +132,17 @@ class UiTest {
 
     @Test
     void aStreamedReplyBecomesOneAgentTurn() {
-        Conductor c = wiring.conductor();
-        c.main().onSessionInit(new AgentEvent.SessionInit("abc-123", "claude-opus-5-5", "C:/work", "default", "2.1",
+        feed(Doc.MAIN, new AgentEvent.SessionInit("abc-123", "claude-opus-5-5", "C:/work", "default", "2.1",
                 List.of("Read"), Json.parse("{}")));
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, "Hel", ""));
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, "lo", ""));
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, "Hel", ""));
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, "lo", ""));
         Doc mid = wiring.model().doc();
         assertEquals("Hello", mid.transcript().last().text());
         assertTrue(mid.transcript().last().live());
         assertTrue(mid.busy());
 
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", "Hello.", ""));
-        c.main().onResult(result(true, 0.0123, 1));
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", "Hello.", ""));
+        feed(Doc.MAIN, result(true, 0.0123, 1));
         Doc end = wiring.model().doc();
         assertEquals(1, end.transcript().size());
         Turn reply = end.transcript().last();
@@ -85,9 +157,8 @@ class UiTest {
 
     @Test
     void aToolCallIsATurnOfItsOwnThatEndsWithItsResult() {
-        Conductor c = wiring.conductor();
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, "Looking.", ""));
-        c.main().onToolUse(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"ls -la\"}"), ""));
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, "Looking.", ""));
+        feed(Doc.MAIN, new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"ls -la\"}"), ""));
         Turn tool = wiring.model().doc().transcript().last();
         assertEquals("TOOL · Bash", tool.heading());
         assertEquals("ls -la", tool.text());
@@ -95,7 +166,7 @@ class UiTest {
         assertEquals("running Bash", wiring.model().doc().activity());
         assertFalse(wiring.model().doc().transcript().turns().getFirst().live(), "the reply before it stopped");
 
-        c.main().onToolResult(new AgentEvent.ToolResult("tu1", "boom\nmore", Json.parse("null"), true, ""));
+        feed(Doc.MAIN, new AgentEvent.ToolResult("tu1", "boom\nmore", Json.parse("null"), true, ""));
         Turn done = wiring.model().doc().transcript().last();
         assertFalse(done.live());
         assertTrue(done.failed());
@@ -104,10 +175,9 @@ class UiTest {
 
     @Test
     void aPermissionPromptWaitsOnItsToolTurnUntilTheTurnEnds() {
-        Conductor c = wiring.conductor();
-        c.main().onToolUse(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), ""));
+        feed(Doc.MAIN, new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), ""));
         long tool = wiring.model().doc().transcript().last().id();
-        c.main().onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Bash",
+        feed(Doc.MAIN, new AgentEvent.PermissionRequest("r1", "Bash",
                 Json.parse("{\"command\":\"rm -rf build\"}"), "tu1", Json.parse("{}")));
         Doc doc = wiring.model().doc();
         assertEquals(1, doc.transcript().size(), "the request lands on the tool's own turn");
@@ -115,17 +185,16 @@ class UiTest {
         assertEquals("waiting for you: Bash", doc.activity());
         assertTrue(doc.busy());
 
-        c.main().onResult(result(false, 0, 1));
+        feed(Doc.MAIN, result(false, 0, 1));
         assertEquals(Turn.Ask.LAPSED, wiring.model().doc().transcript().turns().getFirst().ask());
-        c.answer(tool, true);
+        answer(tool, true);
         assertEquals(Turn.Ask.LAPSED, wiring.model().doc().transcript().turns().getFirst().ask(),
                 "an answer after the turn ended changes nothing");
     }
 
     @Test
     void aPermissionPromptForAnUnseenToolMakesItsOwnTurn() {
-        Conductor c = wiring.conductor();
-        c.main().onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Write",
+        feed(Doc.MAIN, new AgentEvent.PermissionRequest("r1", "Write",
                 Json.parse("{\"file_path\":\"a.txt\"}"), "", Json.parse("{}")));
         Turn turn = wiring.model().doc().transcript().last();
         assertEquals("TOOL · Write", turn.heading());
@@ -135,8 +204,7 @@ class UiTest {
 
     @Test
     void theClisOwnSuggestionsAreOfferedInWords() {
-        Conductor c = wiring.conductor();
-        c.main().onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{\"command\":\"ls\"}"), "",
+        feed(Doc.MAIN, new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{\"command\":\"ls\"}"), "",
                 Json.parse("{\"permission_suggestions\":["
                         + "{\"type\":\"addRules\",\"behavior\":\"allow\",\"destination\":\"session\","
                         + "\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"ls\"}]},"
@@ -147,10 +215,10 @@ class UiTest {
         assertEquals(List.of("Always allow Bash(ls) · until Claude Code restarts",
                 "Always allow Bash(ls) · in this project, for me (saved to settings)"), turn.offers());
 
-        c.answerAlways(turn.id(), 5);
+        answerAlways(turn.id(), 5);
         assertTrue(wiring.model().doc().transcript().last().asking(), "an offer that is not there does nothing");
 
-        c.main().onResult(result(false, 0, 1));
+        feed(Doc.MAIN, result(false, 0, 1));
         Turn lapsed = wiring.model().doc().transcript().turns().stream()
                 .filter(t -> t.id() == turn.id()).findFirst().orElseThrow();
         assertEquals(Turn.Ask.LAPSED, lapsed.ask());
@@ -159,10 +227,9 @@ class UiTest {
 
     @Test
     void anAskWithNoProcessToAnswerIsNoted() {
-        Conductor c = wiring.conductor();
-        c.main().onPermissionRequest(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{}"), "", Json.parse("{}")));
+        feed(Doc.MAIN, new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{}"), "", Json.parse("{}")));
         long tool = wiring.model().doc().transcript().last().id();
-        c.answer(tool, false);
+        answer(tool, false);
         Turn note = wiring.model().doc().transcript().last();
         assertEquals(Turn.Who.NOTE, note.who());
         assertTrue(note.failed());
@@ -170,13 +237,12 @@ class UiTest {
 
     @Test
     void aNewConversationStartsEmptyAndKeepsThePanes() {
-        Conductor c = wiring.conductor();
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", "Hi.\n\n```maistro-map\nnode a \"A\"\n```", ""));
-        c.main().onResult(result(true, 0.5, 1));
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", "Hi.\n\n```maistro-map\nnode a \"A\"\n```", ""));
+        feed(Doc.MAIN, result(true, 0.5, 1));
         wiring.model().toggle(Doc.Pane.CONTEXT);
         String before = wiring.model().doc().meta().id();
 
-        assertTrue(c.restart());
+        assertTrue(restart());
         Doc doc = wiring.model().doc();
         assertEquals(0, doc.transcript().size());
         assertTrue(doc.mind().graph().isEmpty());
@@ -188,16 +254,15 @@ class UiTest {
 
     @Test
     void resumingBringsBackTheConversationAsSaved() {
-        Conductor c = wiring.conductor();
-        c.main().onSessionInit(new AgentEvent.SessionInit("sess-old", "claude-opus-5-5", "C:/work", "default", "2.1",
+        feed(Doc.MAIN, new AgentEvent.SessionInit("sess-old", "claude-opus-5-5", "C:/work", "default", "2.1",
                 List.of(), Json.parse("{}")));
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", "Hi.\n\n```maistro-map\nnode a \"A\"\nfocus a\n```", ""));
-        c.main().onResult(result(true, 0.5, 1));
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", "Hi.\n\n```maistro-map\nnode a \"A\"\nfocus a\n```", ""));
+        feed(Doc.MAIN, result(true, 0.5, 1));
         dev.vexelray.maistro.archive.Conversation saved = Archive.conversation(wiring.model().doc());
 
-        assertTrue(c.restart());
+        assertTrue(restart());
         wiring.model().change(d -> d.withLibrary(l -> Doc.Library.OPENING));
-        assertTrue(c.resume(saved));
+        assertTrue(resume(saved));
         Doc doc = wiring.model().doc();
         assertEquals(saved.transcript(), doc.transcript());
         assertEquals("a", doc.mind().graph().focus().orElseThrow());
@@ -216,9 +281,8 @@ class UiTest {
     }
 
     /** a — b — c — d on the main map, with a focused. */
-    private Conductor chain() {
-        Conductor c = wiring.conductor();
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", """
+    private void chain() {
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", """
                 ```maistro-map
                 node a "Alpha"
                 node b "Beta"
@@ -229,21 +293,20 @@ class UiTest {
                 edge c d
                 focus a
                 ```""", ""));
-        c.main().onResult(result(true, 0.25, 1));
-        return c;
+        feed(Doc.MAIN, result(true, 0.25, 1));
     }
 
     @Test
     void aBranchNeedsAFocusedNode() {
-        assertEquals("", wiring.conductor().branch());
+        assertEquals("", branch());
         assertTrue(wiring.model().doc().status().contains("Click a node"));
         assertEquals(1, wiring.model().doc().strands().size());
     }
 
     @Test
     void aBranchStartsFromTheFocusWithItsNeighbourhoodAndIsShown() {
-        Conductor c = chain();
-        assertEquals("b1", c.branch());
+        chain();
+        assertEquals("b1", branch());
         Doc doc = wiring.model().doc();
         assertEquals("b1", doc.shown().id());
         Doc.Strand b = doc.shown();
@@ -252,9 +315,9 @@ class UiTest {
         assertEquals(List.of("a", "b"), b.graph().nodes().stream().map(Node::id).toList(), "depth 1");
         assertEquals(0, doc.transcript().size(), "a branch starts with nothing said");
         assertEquals(1, doc.main().transcript().size(), "the main strand is as it was");
-        assertEquals("b2", c.branch(), "a second branch from the same node is its own");
+        assertEquals("b2", branch(), "a second branch from the same node is its own");
 
-        String prompt = Conductor.branchStart(b, "Why?");
+        String prompt = Client.branchStart(b, "Why?");
         assertTrue(prompt.contains("node b \"Beta\""), prompt);
         assertFalse(prompt.contains("Gamma"), "two links away is not given: " + prompt);
         assertTrue(prompt.endsWith("Why?"));
@@ -262,9 +325,9 @@ class UiTest {
 
     @Test
     void aBranchsMapIsStagedNotMerged() {
-        Conductor c = chain();
-        c.branch();
-        c.lane("b1").onAssistantText(new AgentEvent.AssistantText("m2", """
+        chain();
+        branch();
+        feed("b1", new AgentEvent.AssistantText("m2", """
                 Here.
 
                 ```maistro-map
@@ -287,33 +350,34 @@ class UiTest {
 
     @Test
     void abandoningABranchDropsItAndWhatItLaterSays() {
-        Conductor c = chain();
-        c.branch();
-        Conductor.Lane old = c.lane("b1");
-        assertTrue(c.abandon("b1"));
+        chain();
+        branch();
+        Lane old = host().lane("b1");
+        assertTrue(abandon("b1"));
         Doc doc = wiring.model().doc();
         assertTrue(doc.strand("b1").isEmpty());
         assertEquals(Doc.MAIN, doc.shown().id());
-        old.onTextDelta(new AgentEvent.TextDelta(0, "late", ""));
+        old.onEvent(new AgentEvent.TextDelta(0, "late", ""));
+        sync();
         assertEquals(doc.strands(), wiring.model().doc().strands(), "a late word from it lands nowhere");
-        assertFalse(c.abandon(Doc.MAIN), "the main strand cannot be abandoned");
+        assertFalse(abandon(Doc.MAIN), "the main strand cannot be abandoned");
     }
 
     @Test
     void aBusyBranchHoldsOffANewConversation() {
-        Conductor c = chain();
-        c.branch();
-        c.show(Doc.MAIN);
-        c.lane("b1").onTextDelta(new AgentEvent.TextDelta(0, "working", ""));
+        chain();
+        branch();
+        show(Doc.MAIN);
+        feed("b1", new AgentEvent.TextDelta(0, "working", ""));
         assertFalse(wiring.model().doc().busy(), "the strand on screen is idle");
-        assertFalse(c.restart(), "but a branch is not");
+        assertFalse(restart(), "but a branch is not");
     }
 
     @Test
     void mergingABranchAddsItsMapNotesItAndTellsMainNext() {
-        Conductor c = chain();
-        c.branch();
-        c.lane("b1").onAssistantText(new AgentEvent.AssistantText("m2", """
+        chain();
+        branch();
+        feed("b1", new AgentEvent.AssistantText("m2", """
                 Beta is really Bee, and Xi follows.
 
                 ```maistro-map
@@ -321,8 +385,8 @@ class UiTest {
                 node x "Xi"
                 edge b x
                 ```""", ""));
-        c.lane("b1").onResult(result(true, 0.1, 1));
-        assertTrue(c.merge("b1"));
+        feed("b1", result(true, 0.1, 1));
+        assertTrue(merge("b1"));
 
         Doc doc = wiring.model().doc();
         assertTrue(doc.strand("b1").isEmpty(), "a merged branch goes");
@@ -348,35 +412,35 @@ class UiTest {
         dev.vexelray.maistro.archive.Conversation saved = dev.vexelray.maistro.archive.ConversationCodec.decode(
                 dev.vexelray.maistro.archive.ConversationCodec.encode(Archive.conversation(doc)));
         assertEquals(doc.main().news(), saved.news(), "what main is still to be told is kept");
-        assertFalse(c.merge("b1"), "it is not there to merge twice");
-        assertFalse(c.merge(Doc.MAIN));
+        assertFalse(merge("b1"), "it is not there to merge twice");
+        assertFalse(merge(Doc.MAIN));
     }
 
     @Test
     void aWorkingBranchIsNotMerged() {
-        Conductor c = chain();
-        c.branch();
-        c.lane("b1").onTextDelta(new AgentEvent.TextDelta(0, "still going", ""));
-        assertFalse(c.merge("b1"));
+        chain();
+        branch();
+        feed("b1", new AgentEvent.TextDelta(0, "still going", ""));
+        assertFalse(merge("b1"));
         assertTrue(wiring.model().doc().strand("b1").isPresent());
         assertTrue(wiring.model().doc().status().contains("merge"));
     }
 
     @Test
     void branchesAreSavedAndComeBack() {
-        Conductor c = chain();
-        c.branch();
-        c.lane("b1").onSessionInit(new AgentEvent.SessionInit("sess-b1", "m", "C:/w", "default", "2.1", List.of(),
+        chain();
+        branch();
+        feed("b1", new AgentEvent.SessionInit("sess-b1", "m", "C:/w", "default", "2.1", List.of(),
                 Json.parse("{}")));
-        c.lane("b1").onAssistantText(new AgentEvent.AssistantText("m2",
+        feed("b1", new AgentEvent.AssistantText("m2",
                 "Hm.\n\n```maistro-map\nnode x \"Xi\"\n```", ""));
-        c.lane("b1").onResult(result(true, 0.5, 1));
+        feed("b1", result(true, 0.5, 1));
         dev.vexelray.maistro.archive.Conversation saved = dev.vexelray.maistro.archive.ConversationCodec.decode(
                 dev.vexelray.maistro.archive.ConversationCodec.encode(Archive.conversation(wiring.model().doc())));
         assertEquals(1, saved.branches().size());
 
-        assertTrue(c.restart());
-        assertTrue(c.resume(saved));
+        assertTrue(restart());
+        assertTrue(resume(saved));
         Doc doc = wiring.model().doc();
         Doc.Strand b = doc.strand("b1").orElseThrow();
         assertEquals("a", b.from());
@@ -388,17 +452,15 @@ class UiTest {
 
     @Test
     void aNewConversationIsRefusedMidTurn() {
-        Conductor c = wiring.conductor();
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, "half a rep", ""));
-        assertFalse(c.restart());
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, "half a rep", ""));
+        assertFalse(restart());
         assertEquals(1, wiring.model().doc().transcript().size(), "nothing was cut off");
         assertTrue(wiring.model().doc().status().contains("Escape"));
     }
 
     @Test
     void aFailedTurnSaysSo() {
-        Conductor c = wiring.conductor();
-        c.main().onResult(result(false, 0, 0));
+        feed(Doc.MAIN, result(false, 0, 0));
         Turn note = wiring.model().doc().transcript().last();
         assertEquals(Turn.Who.NOTE, note.who());
         assertTrue(note.failed());
@@ -406,9 +468,8 @@ class UiTest {
 
     @Test
     void theProcessEndingIsNotedAndLeavesNothingLive() {
-        Conductor c = wiring.conductor();
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, "half a rep", ""));
-        c.main().onProcessExit(new AgentEvent.ProcessExit(1));
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, "half a rep", ""));
+        feed(Doc.MAIN, new AgentEvent.ProcessExit(1));
         Doc doc = wiring.model().doc();
         assertTrue(doc.transcript().turns().stream().noneMatch(Turn::live));
         assertTrue(doc.transcript().last().failed());
@@ -417,7 +478,6 @@ class UiTest {
 
     @Test
     void aReplysMapBlockGrowsTheMapAndLeavesTheProse() {
-        Conductor c = wiring.conductor();
         String reply = """
                 The cache evicts by surprise.
 
@@ -428,8 +488,8 @@ class UiTest {
                 focus kv-cache
                 ```
                 """;
-        c.main().onTextDelta(new AgentEvent.TextDelta(0, reply, ""));
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", reply, ""));
+        feed(Doc.MAIN, new AgentEvent.TextDelta(0, reply, ""));
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", reply, ""));
         Doc doc = wiring.model().doc();
         Turn turn = doc.transcript().last();
         assertEquals("The cache evicts by surprise.", turn.text());
@@ -440,7 +500,6 @@ class UiTest {
 
     @Test
     void focusingANodeMovesTheFocusAndNothingElse() {
-        Conductor c = wiring.conductor();
         String reply = """
                 ```maistro-map
                 node kv-cache "KV cache"
@@ -448,7 +507,7 @@ class UiTest {
                 focus kv-cache
                 ```
                 """;
-        c.main().onAssistantText(new AgentEvent.AssistantText("m1", reply, ""));
+        feed(Doc.MAIN, new AgentEvent.AssistantText("m1", reply, ""));
         Doc.Mind before = wiring.model().doc().mind();
         assertEquals("", before.anchor(), "the agent's focus is not the human's pick");
 
@@ -471,7 +530,7 @@ class UiTest {
         MapGraph graph = MapGraph.EMPTY.withNode(Node.of("a", "KV cache", 1)).withNode(Node.of("b", "Other", 1));
         Doc.Mind picked = Doc.Mind.EMPTY.with(graph).picked("a");
         assertEquals("KV cache", picked.anchorNode().orElseThrow().label());
-        assertEquals("", picked.spoke().anchor(), "speaking uses it up");
+        assertEquals("", picked.unanchored().anchor(), "a message written lets it go");
         assertEquals("a", picked.with(graph.withNode(Node.of("c", "New", 2))).anchor(), "a growing map keeps it");
         assertEquals("", picked.with(graph.carve("a", "wrong", 2)).anchor(), "a carve takes it");
     }
@@ -484,7 +543,7 @@ class UiTest {
                 .withNode(Node.of("c", "Far away", 1))
                 .withEdge(new Edge("b", "a", "drives", 1))
                 .withEdge(new Edge("a", "c", "", 1));
-        String prompt = Conductor.fromNode(graph, graph.node("b").orElseThrow(), "Why?");
+        String prompt = Client.fromNode(graph, graph.node("b").orElseThrow(), "Why?");
         assertTrue(prompt.startsWith("This message starts from the map node \"Surprise score\" (b)."), prompt);
         assertTrue(prompt.contains("node a \"KV cache\""), prompt);
         assertTrue(prompt.contains("edge b a \"drives\""), prompt);
@@ -523,15 +582,14 @@ class UiTest {
     void untilTheAccountIsKnownAMessageIsHeldNotSent() {
         assertEquals(Doc.Account.State.CHECKING, wiring.model().doc().account().state(), "a tree built headless "
                 + "never checks, so it stays checking, and sending here starts no process");
-        Conductor c = wiring.conductor();
-        c.send("hello");
+        send("hello");
         Doc doc = wiring.model().doc();
         Turn said = doc.transcript().last();
         assertEquals(Turn.Who.HUMAN, said.who());
         assertEquals(List.of(Doc.Account.HELD), said.chips());
         assertFalse(doc.busy(), "a held message is not a turn in progress");
-        assertEquals(Conductor.WAITING_FOR_SIGN_IN, doc.activity());
-        assertTrue(c.restart(), "and it does not hold off a new conversation");
+        assertEquals(Fold.WAITING_FOR_SIGN_IN, doc.activity());
+        assertTrue(restart(), "and it does not hold off a new conversation");
     }
 
     @Test
@@ -551,17 +609,17 @@ class UiTest {
 
     @Test
     void aMessageSavedWhileHeldIsNotHeldWhenResumed() {
-        wiring.conductor().send("hello");
+        send("hello");
         dev.vexelray.maistro.archive.Conversation saved = Archive.conversation(wiring.model().doc());
-        assertTrue(wiring.conductor().restart());
-        assertTrue(wiring.conductor().resume(saved));
+        assertTrue(restart());
+        assertTrue(resume(saved));
         assertTrue(wiring.model().doc().transcript().last().chips().isEmpty());
     }
 
     @Test
     void aToolCallIsDescribedByWhatItActsOn() {
-        assertEquals("src/Main.java", Conductor.describe("Read", Json.parse("{\"file_path\":\"src/Main.java\"}")));
-        assertEquals("{\"x\":1}", Conductor.describe("Other", Json.parse("{\"x\":1}")));
+        assertEquals("src/Main.java", Host.describe("Read", Json.parse("{\"file_path\":\"src/Main.java\"}")));
+        assertEquals("{\"x\":1}", Host.describe("Other", Json.parse("{\"x\":1}")));
     }
 
     private static AgentEvent.Result result(boolean success, double cost, int turns) {

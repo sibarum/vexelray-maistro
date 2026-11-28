@@ -162,3 +162,27 @@ server module, `vexelray-gui-automation`; the CLI's own copy is package-private.
 What the framework could do: a `shot -` (or `shot base64`) that answers with the PNG on the wire, framed like any
 other reply; and `ok` from the file-writing form only once the file is closed (write to a temporary name, then
 move). Then the reading side needs neither the shared folder nor the wait.
+
+## FN-12 · elektro-Q has no starter, so an application wires its own conduits 🔬
+
+Sessions (docs/sessions.md, slice 1) put the agents behind a session host that the window talks to only through typed
+messages over elektro-Q. The framework ruled on 2026-11-16 that an extension is a component in a starter
+(vexelray-framework, TODO.md, *the extension seam*), and there is no starter for elektro-Q. So Maistro wires it by
+hand: `Recipes.host` starts a `DefaultConduit` on the in-VM transport (`HostServer.start`), `Recipes.client` dials
+it (`Client.connect`), each waits on `start()` with its own five-second limit and turns a failure into an
+`ElektroException`, and both are `AutoCloseable` so the framework closes them. The registry (`Wire.registry()`) is
+built by hand from the generated intrabuf codecs, as `vexelray-gui-inspector-link`'s `Wire` does: the second copy of
+the same twenty lines in the stack.
+
+Two smaller seams in the same work. The in-VM transport's endpoints are names in a process-wide switch, so two
+trees built in one test run would meet unless each picks a name of its own: `Recipes.host` appends a random UUID.
+And a recipe may not return a concrete public class from another package, which is right, but it means the host is
+reached through an interface (`SessionHost`) written only to satisfy the processor until slice 2 gives it a second
+implementation.
+
+What it costs: every application that talks to another process writes the conduit's start, timeout, close and
+registry, and picks endpoint names, by hand; none of it is checked at compile time.
+
+What the framework could do: an elektro-Q starter. A `@Provides` method returning a `MessageRegistry` (or the
+generated registrar) and an annotated endpoint, from which the wiring builds the conduit, starts it in its phase,
+closes it in order, and names in-VM endpoints per application instance.

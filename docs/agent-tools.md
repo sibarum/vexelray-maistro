@@ -364,7 +364,7 @@ needs to hear about before its next edit rests on a file it no longer has.
   write that names that file with the old `expect_sha256` is refused anyway; the block says so before the agent
   tries.
 - **Threads:** the watcher runs on its own thread, never the frame loop. It writes into one inbox per session, which
-  the tool threads and the conductor drain. It commits nothing to the model. A chip in the UI showing the pending
+  the tool threads and the host's lanes drain. It commits nothing to the model. A chip in the UI showing the pending
   changes is a later GUI slice.
 
 ## Locks
@@ -406,8 +406,8 @@ allows more.
 - `Recipes.toolset()` adds the toolsets and puts the read-only tools on `allowed`. This needs
   agreement before it is made. The model's shape does not change. Calls already run on `Toolset`'s virtual
   threads, and `Journal` and `Locks` hold their own locks, which no model listener reaches. The one new thread is
-  the watcher's. The conductor drains its inbox when it sends a message: that is the threads change to agree, and
-  it belongs with the TODO that moves the conductor off the GUI thread.
+  the watcher's. A host's lane drains its inbox when it sends a message, on the host's own threads since sessions
+  slice 1, so it no longer waits on a move off the GUI thread.
 - Later, the action timeline (gap 2) shows each op with its tag and an Undo button. That is the GUI slice, after
   these.
 

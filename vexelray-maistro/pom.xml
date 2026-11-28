@@ -27,6 +27,8 @@
         <tactroller.version>1.4-SNAPSHOT</tactroller.version>
         <vexelray-codec.version>0.2.1-SNAPSHOT</vexelray-codec.version>
         <junit.version>5.11.4</junit.version>
+        <elektroq.version>1.5-SNAPSHOT</elektroq.version>
+        <intrabuf.version>0.1.4-SNAPSHOT</intrabuf.version>
 
         <app.mainClass>dev.vexelray.maistro.Maistro</app.mainClass>
 
@@ -117,6 +119,27 @@
             <groupId>dev.vexelray.codec</groupId>
             <artifactId>vexelray-codec-record</artifactId>
             <version>${vexelray-codec.version}</version>
+        </dependency>
+
+        <!-- The session's wire (docs/sessions.md): typed intrabuf records over an elektro-Q conduit between the
+             session host and the window. In one process over the local transport for now; the same conduit runs
+             on a Unix-domain socket once the host is its own process. The framework brings elektroq-core and
+             intrabuf-runtime already (through atchung-probe); named here because this project builds against
+             them directly. -->
+        <dependency>
+            <groupId>sibarum.elektro.queue</groupId>
+            <artifactId>elektroq-core</artifactId>
+            <version>${elektroq.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>sibarum.elektro.queue</groupId>
+            <artifactId>elektroq-transport-local</artifactId>
+            <version>${elektroq.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>sibarum.intrabuf</groupId>
+            <artifactId>intrabuf-runtime</artifactId>
+            <version>${intrabuf.version}</version>
         </dependency>
 
         <dependency>
@@ -261,7 +284,17 @@
                             <artifactId>vexelray-framework-processor</artifactId>
                             <version>${vexelray-framework.version}</version>
                         </path>
+                        <!-- The session wire's codecs (wire/), generated from its @IntrabufMessage records. -->
+                        <path>
+                            <groupId>sibarum.intrabuf</groupId>
+                            <artifactId>intrabuf-processor</artifactId>
+                            <version>${intrabuf.version}</version>
+                        </path>
                     </annotationProcessorPaths>
+                    <compilerArgs>
+                        <arg>-Aintrabuf.buildVersion=${project.version}</arg>
+                        <arg>-Aintrabuf.module=${project.artifactId}</arg>
+                    </compilerArgs>
                 </configuration>
             </plugin>
             <plugin>

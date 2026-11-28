@@ -1,0 +1,109 @@
+package dev.vexelray.maistro.wire;
+
+import sibarum.intrabuf.Compat;
+import sibarum.intrabuf.annotation.Field;
+import sibarum.intrabuf.annotation.IntrabufMessage;
+
+import java.util.List;
+
+/**
+ * What a client says to a session host (docs/sessions.md, <i>Clients and the messages</i>): each record a command,
+ * naming the strand it is for where it is for one. None of them is answered except {@link Sync}; what a command did
+ * comes back as {@link Up} events, to every client, in the order the host made them.
+ *
+ * <p>Ids are fixed, in 2000 to 2099, so a host and a client from different builds still route each other's frames;
+ * a record grows only by a field added at its end with {@code @Field(since = n)}.
+ */
+public final class Down {
+
+    private Down() {
+    }
+
+    /**
+     * Start hearing the session: every event from {@code fromSeq} on, then each new one as it happens. Events the host
+     * no longer keeps (a new conversation drops what came before it) are not sent; the first one sent then resets.
+     */
+    @IntrabufMessage(name = "maistro.Attach", id = 2000, compat = Compat.BACKWARD)
+    public record Attach(long fromSeq) {
+    }
+
+    /**
+     * A barrier: answered with {@link Synced} once the host has handled every command sent before it, carrying the
+     * number of the last event that handling made. A client that has folded that event has seen all of it.
+     */
+    @IntrabufMessage(name = "maistro.Sync", id = 2001, compat = Compat.BACKWARD)
+    public record Sync() {
+    }
+
+    /** {@link Sync}'s answer: {@code seq} is the newest event made so far, or 0 for none. */
+    @IntrabufMessage(name = "maistro.Synced", id = 2002, compat = Compat.BACKWARD)
+    public record Synced(long seq) {
+    }
+
+    /**
+     * Whether a message said now is kept back until Claude Code is signed in. The window checks the account (the
+     * CLI's credentials are the machine's, not a session's) and says so whenever it changes; the host keeps back and
+     * lets go. Until it hears this, a host holds.
+     */
+    @IntrabufMessage(name = "maistro.AccountState", id = 2003, compat = Compat.BACKWARD)
+    public record AccountState(boolean holds) {
+    }
+
+    /**
+     * Say {@code text} in strand {@code strand}.
+     *
+     * @param prompt   what the agent is sent: the text, with what the window adds around it (the node it starts from,
+     *                 the branches merged since, a branch's opening)
+     * @param chips    what the human turn wears ({@code from · Alpha})
+     * @param toldNews how many of the strand's news items the prompt told, which the strand then drops
+     */
+    @IntrabufMessage(name = "maistro.Say", id = 2004, compat = Compat.BACKWARD)
+    public record Say(@Field(nonNull = true) String strand, @Field(nonNull = true) String text,
+                      @Field(nonNull = true) String prompt, @Field(nonNull = true) List<String> chips,
+                      int toldNews) {
+    }
+
+    /** Stop the turn in progress in {@code strand}; its process stays up. */
+    @IntrabufMessage(name = "maistro.Interrupt", id = 2005, compat = Compat.BACKWARD)
+    public record Interrupt(@Field(nonNull = true) String strand) {
+    }
+
+    /** Allow, or deny, the ask {@code askId} in {@code strand}. */
+    @IntrabufMessage(name = "maistro.Answer", id = 2006, compat = Compat.BACKWARD)
+    public record Answer(@Field(nonNull = true) String strand, @Field(nonNull = true) String askId, boolean allow) {
+    }
+
+    /** Allow the ask {@code askId} in {@code strand}, and take its {@code offer}th standing permission with it. */
+    @IntrabufMessage(name = "maistro.AnswerAlways", id = 2007, compat = Compat.BACKWARD)
+    public record AnswerAlways(@Field(nonNull = true) String strand, @Field(nonNull = true) String askId,
+                               int offer) {
+    }
+
+    /** Start a branch from map node {@code nodeId}; the host names it. */
+    @IntrabufMessage(name = "maistro.Branch", id = 2008, compat = Compat.BACKWARD)
+    public record Branch(@Field(nonNull = true) String nodeId) {
+    }
+
+    /** Merge branch {@code strand} into the main strand; refused while it is working. */
+    @IntrabufMessage(name = "maistro.Merge", id = 2009, compat = Compat.BACKWARD)
+    public record Merge(@Field(nonNull = true) String strand) {
+    }
+
+    /** Close branch {@code strand}, ending its process. */
+    @IntrabufMessage(name = "maistro.Abandon", id = 2010, compat = Compat.BACKWARD)
+    public record Abandon(@Field(nonNull = true) String strand) {
+    }
+
+    /** Start a new conversation; refused while any strand is working. */
+    @IntrabufMessage(name = "maistro.Restart", id = 2011, compat = Compat.BACKWARD)
+    public record Restart() {
+    }
+
+    /**
+     * Carry on with a saved conversation, {@code conversation} in the archive's JSON: each strand's next message
+     * resumes its Claude Code session. Refused while any strand is working.
+     */
+    @IntrabufMessage(name = "maistro.Resume", id = 2012, compat = Compat.BACKWARD)
+    public record Resume(@Field(nonNull = true) String conversation) {
+    }
+}

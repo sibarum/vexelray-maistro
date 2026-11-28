@@ -1,0 +1,78 @@
+package dev.vexelray.maistro.wire;
+
+import org.junit.jupiter.api.Test;
+import sibarum.elektro.queue.message.MessageType;
+import sibarum.elektro.queue.wire.WireBufferReader;
+import sibarum.elektro.queue.wire.WireBufferWriter;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Every session message survives its generated codec, and no two share an id. */
+class WireTest {
+
+    private static <T> void roundTrips(MessageType<T> type, T value) {
+        WireBufferWriter out = new WireBufferWriter();
+        type.codec().encode(value, out);
+        T back = type.codec().decode(new WireBufferReader(out.toByteArray()));
+        assertEquals(value, back, type.name());
+    }
+
+    @Test
+    void everyDownMessageRoundTrips() {
+        roundTrips(Wire.ATTACH, new Down.Attach(42));
+        roundTrips(Wire.SYNC, new Down.Sync());
+        roundTrips(Wire.SYNCED, new Down.Synced(7));
+        roundTrips(Wire.ACCOUNT_STATE, new Down.AccountState(true));
+        roundTrips(Wire.SAY, new Down.Say("b1", "Why?", "You are a branch...\n\nWhy?", List.of("from · Alpha"), 2));
+        roundTrips(Wire.INTERRUPT, new Down.Interrupt("main"));
+        roundTrips(Wire.ANSWER, new Down.Answer("main", "req-1", false));
+        roundTrips(Wire.ANSWER_ALWAYS, new Down.AnswerAlways("main", "req-1", 1));
+        roundTrips(Wire.BRANCH, new Down.Branch("kv-cache"));
+        roundTrips(Wire.MERGE, new Down.Merge("b2"));
+        roundTrips(Wire.ABANDON, new Down.Abandon("b2"));
+        roundTrips(Wire.RESTART, new Down.Restart());
+        roundTrips(Wire.RESUME, new Down.Resume("{\"id\":\"x\"}"));
+    }
+
+    @Test
+    void everyUpEventRoundTrips() {
+        roundTrips(Wire.HUMAN_SAID, new Up.HumanSaid(1, "main", "héllo · ✓", List.of("a", "b"), true, 1));
+        roundTrips(Wire.RELEASED, new Up.Released(2, "main"));
+        roundTrips(Wire.STARTED, new Up.Started(3, "main", "sess", "claude-opus-5-5", "C:/work"));
+        roundTrips(Wire.THINKING, new Up.Thinking(4, "b1"));
+        roundTrips(Wire.TEXT_DELTA, new Up.TextDelta(5, "main", "Hel"));
+        roundTrips(Wire.ASSISTANT_TEXT, new Up.AssistantText(6, "main", "```maistro-map\nnode a \"A\"\n```"));
+        roundTrips(Wire.TOOL_STARTED, new Up.ToolStarted(7, "main", "tu1", "Bash", "ls -la"));
+        roundTrips(Wire.TOOL_ENDED, new Up.ToolEnded(8, "main", "tu1", "boom …", true));
+        roundTrips(Wire.ASK_OPENED, new Up.AskOpened(9, "main", "r1", "tu1", "Bash", "rm -rf build", List.of()));
+        roundTrips(Wire.ASK_SETTLED, new Up.AskSettled(10, "main", "r1", true, "Always allow Bash(ls)", "Bash"));
+        roundTrips(Wire.NOTE, new Up.Note(11, "main", "Slow down", true));
+        roundTrips(Wire.FAILED, new Up.Failed(12, "main", "Claude Code was not found"));
+        roundTrips(Wire.SIGN_IN_LOST, new Up.SignInLost(13, "main", "Not logged in", 1, true));
+        roundTrips(Wire.TURN_ENDED, new Up.TurnEnded(14, "main", false, "error_during_execution", 0.0123, 2, 12345L,
+                678L, true, false));
+        roundTrips(Wire.PROCESS_ENDED, new Up.ProcessEnded(15, "main", -1));
+        roundTrips(Wire.BRANCHED, new Up.Branched(16, "b1", "a"));
+        roundTrips(Wire.MERGED, new Up.Merged(17, "b1"));
+        roundTrips(Wire.ABANDONED, new Up.Abandoned(18, "b1"));
+        roundTrips(Wire.RESTARTED, new Up.Restarted(19, ""));
+        roundTrips(Wire.RESUMED, new Up.Resumed(20, "", "{}"));
+        roundTrips(Wire.STATUS, new Up.Status(21, "", "Interrupted"));
+    }
+
+    @Test
+    void everyTypeHasAnIdOfItsOwnAndTheRegistryHoldsThemAll() {
+        Set<Integer> ids = new HashSet<>();
+        for (MessageType<?> t : Wire.ALL) {
+            assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
+            assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
+        }
+        assertEquals(34, ids.size(), "13 down and 21 up");
+        Wire.registry();
+    }
+}

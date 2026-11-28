@@ -10,6 +10,6 @@ import dev.vexelray.framework.api.Job;
 public final class CheckAccount {
 
     public Work.AccountChecked run(Work.AccountCheck c) {
-        return new Work.AccountChecked(c.check(), Conductor.account(c.claude()));
+        return new Work.AccountChecked(c.check(), Client.account(c.claude()));
     }
 }

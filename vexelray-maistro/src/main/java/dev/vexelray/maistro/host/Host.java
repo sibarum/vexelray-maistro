@@ -1,0 +1,307 @@
+package dev.vexelray.maistro.host;
+
+import dev.vexelray.maistro.agent.AgentSession;
+import dev.vexelray.maistro.agent.JsonValue;
+import dev.vexelray.maistro.agent.Suggestion;
+import dev.vexelray.maistro.archive.Conversation;
+import dev.vexelray.maistro.archive.ConversationCodec;
+import dev.vexelray.maistro.tools.Toolset;
+import dev.vexelray.maistro.wire.Down;
+import dev.vexelray.maistro.wire.Up;
+import dev.vexelray.maistro.wire.Wire;
+import sibarum.elektro.queue.message.MessageType;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongFunction;
+
+/**
+ * A session's agents (docs/sessions.md, <i>The session host</i>): a Claude Code process for each strand, the main one
+ * and every branch, each with its {@link Lane}, and the tools they reach. It knows nothing of a window. What it is
+ * told comes as commands ({@link Down}'s, one method each); what happens comes out as {@link Up} events, through
+ * {@link Events}, and a client folds them into what it shows.
+ *
+ * <h2>Threads</h2>
+ *
+ * <p>Commands arrive one at a time, on the thread the server hears its clients on, and return at once: starting a
+ * process and writing to it, and ending one, are {@code work}'s, so a slow CLI never holds up the next command. Each
+ * process's events arrive on its own reader thread. Every one of them becomes an event emitted on that thread; the
+ * {@link Events} put them in one order.
+ *
+ * <h2>What it decides</h2>
+ *
+ * <p>Whether a message is held for sign-in ({@link #account}), what a branch is called, and whether a strand is
+ * working when a merge, a new conversation or a resume would cut it off. A client checks those too, against what it
+ * has folded, so it can say no at once; the host's word is the one that counts.
+ */
+public final class Host implements AutoCloseable {
+
+    /** Appended to Claude Code's system prompt: where it is running, and what is around it. */
+    public static final String CONTEXT = """
+            You are running inside Maistro, a desktop client for Claude Code built on the VexelRay stack. The human \
+            reads your replies in a conversation pane beside a mind map of the conversation, so prefer short \
+            sections with clear headings over long walls of text. Maistro's own tools look at the running VexelRay \
+            desktop applications: apps lists them, tree and find read a window's semantic tree, and shot shows you a \
+            window. Use them when asked about one of those applications. Its maistro-fs tools read files and \
+            folders without a shell: stat, list, tree, read and search, each answering in structured JSON, with \
+            text decoded only in an encoding it names. Prefer them to Bash for looking at files. \
+            To drive an application (keys, clicks, typing), use \
+            ottermate through the shell (C:/Users/User/Documents/GitHub/vexelray-gui/vexelray-gui-automation-cli/ottermate, \
+            guide at vexelray-gui/docs/guides/ottermate.md).""";
+
+    /** The CLI's error when it has no sign-in, or has lost it: {@code Not logged in · Please run /login}. */
+    public static final String AUTHENTICATION_FAILED = "authentication_failed";
+
+    /** What the agent is told when the human says no. */
+    public static final String DENIED = "The human denied this in Maistro. Do not retry it; ask what they want instead.";
+
+    /** Refusals, as the status line says them. */
+    static final String BUSY = "The agent is working. Interrupt it (Escape) or wait for the reply, then switch.";
+    static final String BRANCH_BUSY =
+            "The branch is working. Interrupt it (Escape) or wait for its reply, then merge.";
+
+    private final Launch launch;
+    private final Toolset toolset;
+    private final Events events;
+    private final Executor work;
+    private final Map<String, Lane> lanes = new ConcurrentHashMap<>();
+    /** The number the next branch is called by: {@code b1}, {@code b2}, ... */
+    private final AtomicInteger branches = new AtomicInteger(1);
+    /** Whether a message said now is kept back for sign-in; until a client says, it is. */
+    private volatile boolean holds = true;
+
+    /**
+     * @param work where processes are started, written to and ended: never the thread commands arrive on
+     */
+    public Host(Launch launch, Toolset toolset, Events events, Executor work) {
+        this.launch = launch;
+        this.toolset = toolset;
+        this.events = events;
+        this.work = work;
+    }
+
+    Launch launch() {
+        return launch;
+    }
+
+    Toolset toolset() {
+        return toolset;
+    }
+
+    Executor work() {
+        return work;
+    }
+
+    boolean holds() {
+        return holds;
+    }
+
+    <T extends Up.Event> void emit(MessageType<T> type, LongFunction<T> event) {
+        events.emit(type, event);
+    }
+
+    /** Strand {@code id}'s lane, made the first time it is wanted. */
+    public Lane lane(String id) {
+        return lanes.computeIfAbsent(id, s -> new Lane(this, s));
+    }
+
+    /** The main strand's id. */
+    public static final String MAIN = "main";
+
+    // ------------------------------------------------------------------ commands
+
+    /**
+     * Whether a message said now is to be kept back. Let go, every lane's kept messages go, in the order they were
+     * said.
+     */
+    public void account(boolean holdsNow) {
+        holds = holdsNow;
+        if (!holdsNow) {
+            for (Lane l : new ArrayList<>(lanes.values())) {
+                l.release();
+            }
+        }
+    }
+
+    /** Claude Code said it is not signed in: hold what is said from now until a client says otherwise. */
+    void signInLost() {
+        holds = true;
+    }
+
+    public void say(Down.Say say) {
+        lane(say.strand()).send(say);
+    }
+
+    public void interrupt(String strand) {
+        Lane l = lanes.get(strand);
+        if (l != null && l.interrupt()) {
+            status("Interrupted");
+        }
+    }
+
+    public void answer(String strand, String askId, boolean allow) {
+        Lane l = lanes.get(strand);
+        if (l != null) {
+            l.answer(askId, allow);
+        }
+    }
+
+    public void answerAlways(String strand, String askId, int offer) {
+        Lane l = lanes.get(strand);
+        if (l != null) {
+            l.answerAlways(askId, offer);
+        }
+    }
+
+    /** Start a branch from node {@code nodeId}, under the next name; its process starts with its first message. */
+    public void branch(String nodeId) {
+        String id = "b" + branches.getAndIncrement();
+        emit(Wire.BRANCHED, seq -> new Up.Branched(seq, id, nodeId));
+    }
+
+    /** Merge branch {@code id}: its process ends and it goes. Not while it is working. */
+    public void merge(String id) {
+        if (id.equals(MAIN)) {
+            return;
+        }
+        Lane l = lanes.get(id);
+        if (l != null && l.busy()) {
+            status(BRANCH_BUSY);
+            return;
+        }
+        retire(id);
+        emit(Wire.MERGED, seq -> new Up.Merged(seq, id));
+    }
+
+    /** Close branch {@code id}: its process ends, and it goes. Not the main strand. */
+    public void abandon(String id) {
+        if (id.equals(MAIN)) {
+            return;
+        }
+        retire(id);
+        emit(Wire.ABANDONED, seq -> new Up.Abandoned(seq, id));
+    }
+
+    /** A new conversation: every process ends. Not while any strand is working. */
+    public void restart() {
+        if (anyBusy()) {
+            status(BUSY);
+            return;
+        }
+        retireAll();
+        branches.set(1);
+        events.startOver(Wire.RESTARTED, seq -> new Up.Restarted(seq, ""));
+    }
+
+    /**
+     * Carry on with the saved conversation {@code json}: every process ends, and each strand's next message starts
+     * Claude Code with {@code --resume} and that strand's session id. Not while any strand is working.
+     */
+    public void resume(String json) {
+        if (anyBusy()) {
+            status(BUSY);
+            return;
+        }
+        Conversation c;
+        try {
+            c = ConversationCodec.decode(json);
+        } catch (IllegalArgumentException e) {
+            status("Could not open that conversation: " + e.getMessage());
+            return;
+        }
+        retireAll();
+        lane(MAIN).resumeFrom(c.agent().sessionId());
+        int highest = 0;
+        for (Conversation.Branch b : c.branches()) {
+            lane(b.id()).resumeFrom(b.agent().sessionId());
+            highest = Math.max(highest, number(b.id()));
+        }
+        branches.set(highest + 1);
+        events.startOver(Wire.RESUMED, seq -> new Up.Resumed(seq, "", json));
+    }
+
+    private static int number(String branch) {
+        try {
+            return branch.startsWith("b") ? Integer.parseInt(branch.substring(1)) : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    void status(String text) {
+        emit(Wire.STATUS, seq -> new Up.Status(seq, "", text));
+    }
+
+    private boolean anyBusy() {
+        for (Lane l : lanes.values()) {
+            if (l.busy()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lane {@code id} goes: nothing it says after this counts, and its process is ended by {@code work}. */
+    private void retire(String id) {
+        Lane l = lanes.remove(id);
+        if (l != null) {
+            AgentSession s = l.retire();
+            if (s != null) {
+                work.execute(s::close);
+            }
+        }
+    }
+
+    private void retireAll() {
+        for (String id : new ArrayList<>(lanes.keySet())) {
+            retire(id);
+        }
+    }
+
+    /** Every process ends, waiting for each, and the tools close. */
+    @Override
+    public void close() {
+        List<Lane> all = new ArrayList<>(lanes.values());
+        lanes.clear();
+        for (Lane l : all) {
+            AgentSession s = l.retire();
+            if (s != null) {
+                s.close();
+            }
+        }
+        toolset.close();
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** An offer as a button says it; one written to a settings file says so, since it outlives the conversation. */
+    public static String offerLabel(Suggestion s) {
+        return s.persistent() ? s.label() + " (saved to settings)" : s.label();
+    }
+
+    /**
+     * A tool call in one line: the argument that says what it does (a command, a path, a pattern), or the input as
+     * JSON when none of those is there.
+     */
+    public static String describe(String tool, JsonValue input) {
+        for (String key : new String[] {"command", "file_path", "path", "pattern", "url", "query", "description"}) {
+            String v = input.get(key).asString("");
+            if (!v.isEmpty()) {
+                return firstLine(v);
+            }
+        }
+        String json = input.toJson();
+        return json.length() > 200 ? json.substring(0, 200) + "…" : json;
+    }
+
+    static String firstLine(String s) {
+        String t = s.strip();
+        int nl = t.indexOf('\n');
+        String line = nl < 0 ? t : t.substring(0, nl) + " …";
+        return line.length() > 240 ? line.substring(0, 240) + "…" : line;
+    }
+}
