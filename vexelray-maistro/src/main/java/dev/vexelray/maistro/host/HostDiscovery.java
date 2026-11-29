@@ -42,8 +42,11 @@ public final class HostDiscovery implements AutoCloseable {
 
     private static final Log LOG = Log.of("vexelray-maistro.host");
 
-    /** What a host's info file says it speaks; a window refuses another. */
-    public static final String PROTOCOL = "maistro-host/1";
+    /**
+     * What a host's info file says it speaks; a window refuses another. 2: a host serves one conversation, in the
+     * session folder named by its id (slice 3b), where 1 switched conversations in place and saved elsewhere.
+     */
+    public static final String PROTOCOL = "maistro-host/2";
 
     static final String INFO = "host.info";
     static final String LOCK = "host.lock";

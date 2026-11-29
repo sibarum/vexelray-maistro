@@ -12,7 +12,7 @@ settle
 find hello
 shot target/resume-list.png
 key ENTER
-await status.message Resumed: hello
+await status.message Opening
 await context.focus KV cache
 settle
 find Surprise drives

@@ -5,7 +5,6 @@ import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
 import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
-import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -194,18 +193,6 @@ public final class Host implements AutoCloseable {
     public void stop() {
         retireAll();
         emit(Wire.STOPPING, seq -> new Up.Stopping(seq, ""));
-    }
-
-    /** A new conversation: every process ends. Not while any strand is working. */
-    public void restart() {
-        if (busy()) {
-            status(BUSY);
-            return;
-        }
-        retireAll();
-        branches.set(1);
-        Meta meta = Meta.startingAt(System.currentTimeMillis());
-        events.startOver(Wire.RESTARTED, seq -> new Up.Restarted(seq, "", meta.id(), meta.started()));
     }
 
     /**

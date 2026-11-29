@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.session.Meta;
 import sibarum.probe.Log;
 
 import java.io.IOException;
@@ -10,15 +11,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * A session host in a process of its own, as the window holds it (docs/sessions.md, slice 2): found running by its
  * discovery file ({@link HostDiscovery}), or started detached ({@link HostProcess}) and waited for. Closing it only
  * lets it go: the host goes on without the window, and the next window attaches to it again.
  *
- * <p>Each session is a folder under {@code sessions}, named by a random id, which holds the host's discovery files, its
- * socket, its MCP config and the hop's output ({@code hop.log}).
+ * <p>Each session is a folder under {@code sessions}, named by its conversation's id, which holds the conversation
+ * ({@code conversation.json}) and, while its host runs, the host's discovery files, its socket, its MCP config and the
+ * hop's output ({@code hop.log}).
  */
 public final class RemoteHost implements SessionHost {
 
@@ -52,7 +53,28 @@ public final class RemoteHost implements SessionHost {
             LOG.info("attaching to the session host running as pid {} for {}", e.pid(), e.dir());
             return new RemoteHost(e);
         }
-        return start(sessions.resolve(UUID.randomUUID().toString()), launch, HostCommand.current());
+        return start(sessions.resolve(newConversationId()), launch, HostCommand.current());
+    }
+
+    /**
+     * The host of the conversation in session folder {@code folder}: the one running there, whatever launch it was
+     * started with, since this is the conversation asked for by name; or one started on it, which carries on with the
+     * conversation saved there, or begins it if nothing is.
+     *
+     * @throws IOException when none was running there and none could be started
+     */
+    public static RemoteHost open(Path folder, Launch launch) throws IOException {
+        Optional<HostDiscovery.Entry> running = HostDiscovery.read(folder);
+        if (running.isPresent()) {
+            LOG.info("attaching to the session host running as pid {} for {}", running.get().pid(), folder);
+            return new RemoteHost(running.get());
+        }
+        return start(folder, launch, HostCommand.current());
+    }
+
+    /** A new conversation's id, which names its session folder: sorts by time, safe as a file name. */
+    public static String newConversationId() {
+        return Meta.startingAt(System.currentTimeMillis()).id();
     }
 
     /**

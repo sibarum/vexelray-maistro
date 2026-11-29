@@ -10,9 +10,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 3b ([sessions.md](sessions.md)): one host per conversation, each a session folder with its
-      `conversation.json`; Ctrl+N a new host, Ctrl+O every conversation with its state; the old saved files moved
-      into folders. Until then one host carries every conversation its window switches to.
+- [ ] The list (Ctrl+O) calls a conversation run by an in-process host (`--host=local`) paused: such a host writes no
+      lock file, and publishing one would offer windows in other processes an address they cannot dial.
+- [ ] A long agent activity in the status line runs into the message beside it
+      (`agent: waiting for you: Bash Opening the conversation…`): the slot has a minimum width and no gap.
 - [ ] Sessions, slice 3c: the host's icon in the notification area, with Open in Maistro and Stop. The framework's
       tray needs a window, so this is Maistro's own, and a framework-notes entry.
 - [ ] Stop has a chord (Ctrl+Shift+Q) and no button; the window's design canvas places one, or the icon will.

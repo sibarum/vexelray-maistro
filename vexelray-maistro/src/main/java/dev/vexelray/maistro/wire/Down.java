@@ -94,11 +94,6 @@ public final class Down {
     public record Abandon(@Field(nonNull = true) String strand) {
     }
 
-    /** Start a new conversation; refused while any strand is working. */
-    @IntrabufMessage(name = "maistro.Restart", id = 2011, compat = Compat.BACKWARD)
-    public record Restart() {
-    }
-
     /**
      * Carry on with a saved conversation, {@code conversation} in the archive's JSON: each strand's next message
      * resumes its Claude Code session. Refused while any strand is working.

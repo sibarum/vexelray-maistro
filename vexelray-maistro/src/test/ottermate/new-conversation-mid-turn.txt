@@ -1,0 +1,19 @@
+await composer
+click composer
+type clean the build
+key ENTER
+await status.agent waiting for you: Bash
+key CTRL+N
+await status.message New conversation
+await status.host running
+key CTRL+O
+await conversations
+settle
+find clean the build
+find running
+shot target/new-conversation-mid-turn.png
+key ENTER
+await status.message Opening
+await status.agent waiting for you: Bash
+settle
+shot target/new-conversation-mid-turn-back.png

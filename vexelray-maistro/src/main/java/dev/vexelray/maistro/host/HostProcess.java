@@ -159,8 +159,7 @@ public final class HostProcess {
         Toolset tools = Tools.standard(app, launch.cwd(), dir.resolve("mcp.json"));
         HostServer server;
         try {
-            server = HostServer.listen(HostDiscovery.socket(dir), launch, tools,
-                    AppHome.of(app).file("conversations"));
+            server = HostServer.listen(HostDiscovery.socket(dir), launch, tools, dir);
         } catch (RuntimeException e) {
             LOG.error("the session host for " + dir + " could not listen", e);
             tools.close();

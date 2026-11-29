@@ -36,7 +36,7 @@ class KeeperTest {
     }
 
     private Conversation read(SessionState s) throws Exception {
-        return ConversationCodec.decode(ConversationFiles.read(dir, s.meta().id()));
+        return ConversationCodec.decode(ConversationFiles.read(dir).orElseThrow());
     }
 
     /** Wait for the writer: the last offer is written once {@code n} saves have been made. */
@@ -74,7 +74,7 @@ class KeeperTest {
         k.offer(empty);
         k.close(empty);
         assertEquals(0, saves.get());
-        assertFalse(Files.exists(ConversationFiles.file(dir, empty.meta().id())));
+        assertFalse(Files.exists(dir.resolve(ConversationFiles.FILE)));
     }
 
     @Test

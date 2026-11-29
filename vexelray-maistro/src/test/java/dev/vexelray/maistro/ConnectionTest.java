@@ -43,8 +43,8 @@ class ConnectionTest {
     @BeforeEach
     void setUp() {
         hosts = new HostOpener.InProcess(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""),
-                () -> new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json")),
-                home.resolve("conversations"));
+                folder -> new Toolset(List.of(new McpServer("maistro", "test", List.of())), folder.resolve("mcp.json")),
+                home.resolve("sessions"));
         model = new Model();
         client = new Client(model, hosts, "");
     }
@@ -78,7 +78,7 @@ class ConnectionTest {
     }
 
     private void attached() throws InterruptedException {
-        client.open(false);
+        client.open("");
         assertTrue(client.awaitAttached());
         assertTrue(client.sync());
         assertEquals(Doc.Connection.State.ATTACHED, model.doc().connection().state());
@@ -95,9 +95,9 @@ class ConnectionTest {
     void aMessageSaidBeforeTheHostIsAttachedWaitsAndThenGoes() throws Exception {
         // An opener whose answer comes later, as a process host's does from its job.
         HostServer[] later = new HostServer[1];
-        HostOpener slow = (attempt, fresh) -> Optional.empty();
+        HostOpener slow = (attempt, conversation) -> Optional.empty();
         try (Client c = new Client(model, slow, "")) {
-            c.open(false);
+            c.open("");
             c.send("early");
             assertTrue(transcript().isEmpty(), "nothing to say it to yet");
             later[0] = HostServer.start("connection-test-late", new Launch("", "", "", ""),
@@ -165,6 +165,70 @@ class ConnectionTest {
         assertTrue(client.sync());
         assertEquals("one", transcript().getFirst());
         assertEquals("two", transcript().getLast(), "said while paused, it went to the new host");
+    }
+
+    @Test
+    void aNewConversationIsAHostOfItsOwnAndTheOldOneGoesOnMidTurn() throws Exception {
+        attached();
+        client.send("first");
+        assertTrue(client.sync());
+        feed(new AgentEvent.TextDelta(0, "Working", ""));
+        String first = model.doc().meta().id();
+        HostServer firstHost = hosts.current();
+        assertTrue(model.doc().busy());
+
+        client.newConversation();
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertNotSame(firstHost, hosts.current(), "a host of its own");
+        assertFalse(first.equals(model.doc().meta().id()), "a new conversation");
+        assertEquals(hosts.current().state().meta().id(), model.doc().meta().id(), "named by its folder");
+        assertTrue(transcript().isEmpty());
+        assertEquals("New conversation", model.doc().status());
+        assertTrue(hosts.running(first).isPresent(), "the first goes on");
+        assertTrue(firstHost.state().anyBusy(), "mid-turn");
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        List<String> listed = List.of();
+        while (!listed.contains(first) && System.nanoTime() < until) {
+            listed = new ListConversations().run(new Work.ListAll(home.resolve("conversations"),
+                    home.resolve("sessions"))).rows().stream().map(dev.vexelray.maistro.archive.Summary::id).toList();
+        }
+        assertTrue(listed.contains(first), "saved as it was said, so listed though its first turn is not over");
+
+        assertTrue(client.openConversation(first));
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertSameHost(firstHost);
+        assertEquals(first, model.doc().meta().id());
+        assertEquals(List.of("first", "Working"), transcript(), "back where it got to");
+        assertTrue(model.doc().busy(), "still mid-turn");
+        assertFalse(client.openConversation(first), "picking the one on screen changes nothing");
+    }
+
+    private void assertSameHost(HostServer expected) {
+        assertTrue(expected == hosts.current(), "attached to the host already running it");
+    }
+
+    @Test
+    void openingAPausedConversationStartsAHostOnItsFolderThatCarriesItOn() throws Exception {
+        attached();
+        client.send("hello");
+        assertTrue(client.sync());
+        feed(new AgentEvent.AssistantText("m1", "Hi.", ""));
+        feed(new AgentEvent.Result(true, "success", "", "s-1", 0.1, 1, 1, 1, new AgentEvent.Usage(1, 1, 0, 0), "",
+                Json.parse("{}")));
+        String first = model.doc().meta().id();
+        assertTrue(client.stop());
+        await(d -> d.connection().isPaused(), "stopped");
+        assertTrue(hosts.running(first).isEmpty(), "no host runs it now");
+
+        client.newConversation();
+        assertTrue(client.awaitAttached());
+        assertTrue(client.openConversation(first));
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals(first, model.doc().meta().id());
+        assertEquals(List.of("hello", "Hi."), transcript(), "read back from its folder by its new host");
     }
 
     @Test

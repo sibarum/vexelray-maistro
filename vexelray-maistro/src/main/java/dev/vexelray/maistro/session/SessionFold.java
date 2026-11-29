@@ -73,7 +73,6 @@ public final class SessionFold {
         s.on(Wire.BRANCHED, SessionFold::branched);
         s.on(Wire.MERGED, SessionFold::merged);
         s.on(Wire.ABANDONED, SessionFold::abandoned);
-        s.on(Wire.RESTARTED, SessionFold::restarted);
         s.on(Wire.RESUMED, SessionFold::resumed);
         s.on(Wire.STATUS, (st, e) -> st);
         s.on(Wire.SNAPSHOT, SessionFold::snapshot);
@@ -320,11 +319,6 @@ public final class SessionFold {
 
     public static SessionState abandoned(SessionState st, Up.Abandoned e) {
         return st.withoutBranch(e.strand());
-    }
-
-    /** A new conversation, under the id and start time the host gave it. */
-    public static SessionState restarted(SessionState st, Up.Restarted e) {
-        return new SessionState(new Meta(e.id(), "", e.started()), List.of(Strand.MAIN_EMPTY), MapState.EMPTY);
     }
 
     /** The conversation became the saved one the event carries; unchanged if it does not read. */

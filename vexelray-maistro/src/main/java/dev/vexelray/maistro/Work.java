@@ -24,31 +24,21 @@ final class Work {
     private Work() {
     }
 
-    /** Read every conversation in {@code dir}, for the list of saved ones. */
-    record ListAll(Path dir) {
+    /**
+     * Read every conversation in the session folders under {@code sessions}, for the list (Ctrl+O), each saying
+     * whether its host runs; the ones still in {@code old}, from before session folders, are moved in first.
+     */
+    record ListAll(Path old, Path sessions) {
         static final Topic<ListAll> TOPIC = Topic.edge(ListAll.class);
     }
 
-    /** Every saved conversation, newest first. */
+    /** Every conversation, the running ones first, then newest first. */
     record Listed(List<Summary> rows) {
         static final Topic<Listed> TOPIC = Topic.edge(Listed.class);
 
         Listed {
             rows = List.copyOf(rows);
         }
-    }
-
-    /** Read conversation {@code id} from {@code dir}, to carry on with it. */
-    record Read(Path dir, String id) {
-        static final Topic<Read> TOPIC = Topic.edge(Read.class);
-    }
-
-    /**
-     * Conversation {@code id} as it is kept, its file's text, decoded by whoever hears it (a {@code Conversation} is not
-     * a value the framework can prove immutable); or {@code problem}, saying why it could not be read.
-     */
-    record Loaded(String id, String json, String problem) {
-        static final Topic<Loaded> TOPIC = Topic.edge(Loaded.class);
     }
 
     /** Ask the CLI {@code claude} (empty: find it) whether it is signed in: the {@code check}th time of asking. */
@@ -90,11 +80,12 @@ final class Work {
 
 
     /**
-     * Find a session host for this window, or start one ({@link OpenSessionHost}): the newest running under {@code sessions}
-     * with this launch, or, {@code fresh}, always a new one. The {@code attempt}th time of asking: only the newest
-     * attempt's answer counts.
+     * Find a session host for this window, or start one ({@link OpenSessionHost}): the host of {@code conversation},
+     * started on its session folder under {@code sessions} if none runs it; or, {@code conversation} empty, the newest
+     * running with this launch, else one on a new conversation. The saved conversations still in {@code old} are moved
+     * into session folders first. The {@code attempt}th time of asking: only the newest attempt's answer counts.
      */
-    record OpenHost(long attempt, Path sessions, Launch launch, boolean fresh) {
+    record OpenHost(long attempt, Path sessions, Path old, Launch launch, String conversation) {
         static final Topic<OpenHost> TOPIC = Topic.edge(OpenHost.class);
     }
 

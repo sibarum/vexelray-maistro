@@ -104,11 +104,6 @@ final class Screen {
     }
 
     @Subscribe
-    public void loaded(Work.Loaded loaded) {
-        actions.loaded(loaded);
-    }
-
-    @Subscribe
     public void accountChecked(Work.AccountChecked checked) {
         client.accountChecked(checked.check(), checked.account());
     }
@@ -134,7 +129,7 @@ final class Screen {
             return;
         }
         session.restore();
-        client.open(false);
+        client.open("");
         actions.checkAccount();
         ui.conversation().focusComposer();
     }

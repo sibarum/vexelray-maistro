@@ -33,8 +33,6 @@ public final class Wire {
     public static final MessageType<Down.Merge> MERGE = MessageType.of(Down_MergeIntrabuf.CODEC, Down.Merge.class);
     public static final MessageType<Down.Abandon> ABANDON =
             MessageType.of(Down_AbandonIntrabuf.CODEC, Down.Abandon.class);
-    public static final MessageType<Down.Restart> RESTART =
-            MessageType.of(Down_RestartIntrabuf.CODEC, Down.Restart.class);
     public static final MessageType<Down.Resume> RESUME = MessageType.of(Down_ResumeIntrabuf.CODEC, Down.Resume.class);
     public static final MessageType<Down.Stop> STOP = MessageType.of(Down_StopIntrabuf.CODEC, Down.Stop.class);
 
@@ -72,8 +70,6 @@ public final class Wire {
     public static final MessageType<Up.Merged> MERGED = MessageType.of(Up_MergedIntrabuf.CODEC, Up.Merged.class);
     public static final MessageType<Up.Abandoned> ABANDONED =
             MessageType.of(Up_AbandonedIntrabuf.CODEC, Up.Abandoned.class);
-    public static final MessageType<Up.Restarted> RESTARTED =
-            MessageType.of(Up_RestartedIntrabuf.CODEC, Up.Restarted.class);
     public static final MessageType<Up.Resumed> RESUMED = MessageType.of(Up_ResumedIntrabuf.CODEC, Up.Resumed.class);
     public static final MessageType<Up.Status> STATUS = MessageType.of(Up_StatusIntrabuf.CODEC, Up.Status.class);
     public static final MessageType<Up.Snapshot> SNAPSHOT =
@@ -84,10 +80,10 @@ public final class Wire {
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
-            RESTART, RESUME, STOP,
+            RESUME, STOP,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
-            ABANDONED, RESTARTED, RESUMED, STATUS, SNAPSHOT, STOPPING);
+            ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING);
 
     /** A registry holding every session message type. */
     public static MessageRegistry registry() {

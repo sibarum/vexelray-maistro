@@ -161,15 +161,6 @@ public final class Up {
     }
 
     /**
-     * A new conversation started: nothing said, no map. {@code id} and {@code started} are its own, made by the host,
-     * so every window and the host name it alike. Every event before this one is let go.
-     */
-    @IntrabufMessage(name = "maistro.Restarted", id = 2118, compat = Compat.BACKWARD)
-    public record Restarted(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String id,
-                            long started) implements Event {
-    }
-
-    /**
      * The conversation became {@code conversation}, in the archive's JSON, as it was saved. Every event before this
      * one is let go.
      */

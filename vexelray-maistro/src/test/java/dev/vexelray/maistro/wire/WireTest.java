@@ -35,7 +35,6 @@ class WireTest {
         roundTrips(Wire.BRANCH, new Down.Branch("kv-cache"));
         roundTrips(Wire.MERGE, new Down.Merge("b2"));
         roundTrips(Wire.ABANDON, new Down.Abandon("b2"));
-        roundTrips(Wire.RESTART, new Down.Restart());
         roundTrips(Wire.RESUME, new Down.Resume("{\"id\":\"x\"}"));
     }
 
@@ -60,7 +59,6 @@ class WireTest {
         roundTrips(Wire.BRANCHED, new Up.Branched(16, "b1", "a"));
         roundTrips(Wire.MERGED, new Up.Merged(17, "b1"));
         roundTrips(Wire.ABANDONED, new Up.Abandoned(18, "b1"));
-        roundTrips(Wire.RESTARTED, new Up.Restarted(19, "", "20261128-120000-ab12", 1764331200000L));
         roundTrips(Wire.SNAPSHOT, new Up.Snapshot(20, "", "{\"format\":1}"));
         roundTrips(Wire.STOPPING, new Up.Stopping(21, ""));
         roundTrips(Wire.STOP, new Down.Stop());
@@ -75,7 +73,7 @@ class WireTest {
             assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
             assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
         }
-        assertEquals(37, ids.size(), "14 down and 23 up");
+        assertEquals(35, ids.size(), "13 down and 22 up");
         Wire.registry();
     }
 }

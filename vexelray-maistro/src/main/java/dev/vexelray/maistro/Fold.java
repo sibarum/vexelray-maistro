@@ -62,7 +62,6 @@ final class Fold {
         extra(Wire.ABANDONED, (before, after, e) -> before.strand(e.strand())
                 .map(s -> after.withStatus("Abandoned the branch from " + s.label()))
                 .orElse(after));
-        extra(Wire.RESTARTED, (before, after, e) -> before.became(after.session(), "New conversation"));
         extra(Wire.RESUMED, (before, after, e) -> after.session() == before.session()
                 ? after.withStatus("Could not open that conversation: " + unreadable(e.conversation()))
                 : before.became(after.session(), "Resumed: "

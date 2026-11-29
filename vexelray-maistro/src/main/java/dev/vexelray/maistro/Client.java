@@ -1,5 +1,8 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.host.RemoteHost;
+import dev.vexelray.maistro.session.MapState;
+import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.maistro.agent.AgentProcess;
@@ -7,7 +10,6 @@ import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.AuthLogin;
 import dev.vexelray.maistro.agent.AuthStatus;
 import dev.vexelray.maistro.agent.ClaudeCli;
-import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.map.MapGraph;
@@ -145,7 +147,7 @@ final class Client implements AutoCloseable {
      */
     static Client connect(Model model, String endpoint, String claude) {
         Client c = new Client(model, new HostOpener.Fixed(endpoint), claude);
-        c.open(false);
+        c.open("");
         try {
             if (!c.awaitAttached()) {
                 c.close();
@@ -163,13 +165,14 @@ final class Client implements AutoCloseable {
     // ------------------------------------------------------------------ the connection
 
     /**
-     * Find this window a host and attach to it: one running already that fits, unless {@code fresh}, else a new one.
-     * Returns at once; the window is <i>starting</i> until it is attached or paused.
+     * Find this window a host and attach to it: the host of conversation {@code conversation}, started on its folder
+     * if none runs it; or, empty, the newest running for this window, else one on a new conversation. Returns at once;
+     * the window is <i>starting</i> until it is attached or paused.
      */
-    void open(boolean fresh) {
+    void open(String conversation) {
         long attempt = attempts.incrementAndGet();
         model.change(d -> d.withConnection(Doc.Connection.STARTING));
-        opener.open(attempt, fresh).ifPresent(endpoint -> opened(attempt, endpoint, ""));
+        opener.open(attempt, conversation).ifPresent(endpoint -> opened(attempt, endpoint, ""));
     }
 
     /** Attempt {@code attempt}'s host is at {@code endpoint}, or there is none, for {@code problem}. */
@@ -284,7 +287,7 @@ final class Client implements AutoCloseable {
             resumeWith = s.saidAnything() ? ConversationCodec.encode(s.saved(System.currentTimeMillis())) : null;
         }
         model.say("Starting a session host…");
-        open(true);
+        open(s.meta().id());
         return true;
     }
 
@@ -481,40 +484,54 @@ final class Client implements AutoCloseable {
     }
 
     /**
-     * Start a new conversation. Refused, with a word on the status line, while any strand's turn is running: nothing
-     * the agent is doing is cut off without the human saying so (Escape). The conversation that ends was saved when
-     * its last turn did ({@code Archive}).
-     *
-     * @return whether it was asked for
+     * Start a new conversation, in a host of its own on a new session folder (docs/sessions.md, slice 3b). The
+     * conversation on screen is left as it is: its host goes on, mid-turn or not, and Ctrl+O lists it as running.
      */
-    boolean restart() {
-        if (refusedMidTurn()) {
+    void newConversation() {
+        openConversation(RemoteHost.newConversationId(), "New conversation");
+    }
+
+    /**
+     * Show conversation {@code id}: attach to its host if one runs it, else start one on its folder, which carries on
+     * with the conversation saved there. The one on screen goes on in its own host. Picking the one on screen while
+     * attached changes nothing.
+     *
+     * @return whether it switched
+     */
+    boolean openConversation(String id) {
+        Doc d = model.doc();
+        if (id.equals(d.meta().id()) && d.connection().isAttached()) {
             return false;
         }
-        down(Wire.RESTART, new Down.Restart());
+        openConversation(id, "Opening the conversation…");
         return true;
     }
 
     /**
-     * Carry on with saved conversation {@code c}: as {@link #restart}, but the session becomes {@code c}, and each
-     * strand's next message resumes its Claude Code session.
-     *
-     * @return whether it was asked for; not while a turn is running
+     * Leave the conversation on screen and open {@code id}: the window clears to it, named but empty, says
+     * {@code says}, and the host's snapshot fills it in once attached. A message held for the one left is dropped, since
+     * it was said to that conversation, and the status line says so.
      */
-    boolean resume(Conversation c) {
-        if (refusedMidTurn()) {
-            return false;
+    private void openConversation(String id, String says) {
+        Link was;
+        int dropped;
+        synchronized (this) {
+            was = link;
+            link = null;
+            dropped = held.size();
+            held.clear();
+            resumeWith = null;
         }
-        down(Wire.RESUME, new Down.Resume(ConversationCodec.encode(c)));
-        return true;
-    }
-
-    private boolean refusedMidTurn() {
-        if (model.doc().anyBusy()) {
-            model.say("The agent is working. Interrupt it (Escape) or wait for the reply, then switch.");
-            return true;
+        if (was != null) {
+            was.close();
         }
-        return false;
+        SessionState empty = new SessionState(new Meta(id, "", System.currentTimeMillis()),
+                List.of(Strand.MAIN_EMPTY), MapState.EMPTY);
+        String status = dropped == 0 ? says
+                : says + " (" + dropped + (dropped == 1 ? " message" : " messages")
+                        + " said while the last was starting did not go)";
+        model.change(doc -> doc.became(empty, status));
+        open(id);
     }
 
     // ------------------------------------------------------------------ the account, on the GUI thread

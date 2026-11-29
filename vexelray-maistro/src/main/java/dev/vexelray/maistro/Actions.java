@@ -1,8 +1,6 @@
 package dev.vexelray.maistro;
 
 import dev.vexelray.maistro.agent.AuthLogin;
-import dev.vexelray.maistro.archive.Conversation;
-import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.archive.Summary;
 import sibarum.atchung.Sender;
 
@@ -99,16 +97,16 @@ final class Actions {
         }
     }
 
-    /** Start a new conversation, unless the agent is in the middle of a turn; then say why not. */
+    /**
+     * Start a new conversation in a host of its own. The one on screen goes on in its host, even mid-turn: nothing it
+     * is doing is cut off, and Ctrl+O lists it as running.
+     */
     void newConversation() {
-        if (client.restart()) {
-            ui.conversation().focusComposer();
-        } else {
-            ui.alert();
-        }
+        client.newConversation();
+        ui.conversation().focusComposer();
     }
 
-    /** Open the list of saved conversations, or close it if it is open. Its rows are read by a job. */
+    /** Open the list of conversations, or close it if it is open. Its rows are read by a job. */
     void conversations() {
         if (model.doc().library().open()) {
             closeConversations();
@@ -119,7 +117,7 @@ final class Actions {
         archive.list();
     }
 
-    /** The saved conversations' rows were read. */
+    /** The conversations' rows were read. */
     void listed(Work.Listed listed) {
         model.change(d -> d.withLibrary(l -> l.loaded(listed.rows())));
     }
@@ -130,42 +128,15 @@ final class Actions {
     }
 
     /**
-     * Carry on with saved conversation {@code s}: have it read, and switch to it when it has been ({@link #loaded}).
-     * Picking the one already open just closes the list.
+     * Show conversation {@code s}: attach to its host, or start one on its folder. The one on screen goes on in its
+     * own host. Picking the one already on screen just closes the list.
      */
     void resume(Summary s) {
-        if (s.id().equals(model.doc().meta().id())) {
+        if (!client.openConversation(s.id())) {
             closeConversations();
             return;
         }
-        if (model.doc().anyBusy()) {
-            model.say("The agent is working. Interrupt it (Escape) or wait for the reply, then switch.");
-            ui.alert();
-            return;
-        }
-        archive.load(s.id());
-    }
-
-    /** A saved conversation was read: switch to it, or say why not. */
-    void loaded(Work.Loaded loaded) {
-        if (!loaded.problem().isEmpty()) {
-            model.say(loaded.problem());
-            ui.alert();
-            return;
-        }
-        Conversation c;
-        try {
-            c = ConversationCodec.decode(loaded.json());
-        } catch (IllegalArgumentException e) {
-            model.say("Could not open that conversation: " + e.getMessage());
-            ui.alert();
-            return;
-        }
-        if (client.resume(c)) {
-            ui.conversation().focusComposer();
-        } else {
-            ui.alert();
-        }
+        ui.conversation().focusComposer();
     }
 
     /** Escape: close the list of conversations if it is open, else stop the agent's turn if it has one. */

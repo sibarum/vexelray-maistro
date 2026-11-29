@@ -8,6 +8,7 @@ import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.host.Host;
+import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Lane;
 import dev.vexelray.maistro.map.Edge;
 import dev.vexelray.maistro.map.MapGraph;
@@ -48,7 +49,7 @@ class UiTest {
         System.setProperty("maistro.home", home.toString());
         wiring = new MaistroAppWiring();
         shell = VexelApplication.tree(wiring, new String[] {"--host=local"});
-        wiring.client().open(false);
+        wiring.client().open("");
     }
 
     @AfterEach
@@ -115,14 +116,31 @@ class UiTest {
         return asked;
     }
 
-    private boolean restart() {
-        boolean asked = wiring.client().restart();
-        sync();
-        return asked;
+    private HostOpener.InProcess hosts() {
+        return (HostOpener.InProcess) wiring.hosts();
     }
 
+    /** Ctrl+N: a new conversation in a host of its own, attached to. */
+    private void restart() {
+        wiring.client().newConversation();
+        sync();
+    }
+
+    /**
+     * Carry on with saved conversation {@code c} as a paused one is carried on: no host runs it, its folder holds it,
+     * and opening it starts a host there that reads it back.
+     */
     private boolean resume(dev.vexelray.maistro.archive.Conversation c) {
-        boolean asked = wiring.client().resume(c);
+        hosts().stop(c.id());
+        Path folder = dev.vexelray.maistro.archive.ConversationFiles.folder(
+                dev.vexelray.gui.core.app.AppHome.of(Maistro.APP).file("sessions"), c.id());
+        try {
+            dev.vexelray.maistro.archive.ConversationFiles.write(folder,
+                    dev.vexelray.maistro.archive.ConversationCodec.encode(c));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        boolean asked = wiring.client().openConversation(c.id());
         sync();
         return asked;
     }
@@ -257,7 +275,7 @@ class UiTest {
         wiring.model().toggle(Doc.Pane.CONTEXT);
         String before = wiring.model().doc().meta().id();
 
-        assertTrue(restart());
+        restart();
         Doc doc = wiring.model().doc();
         assertEquals(0, doc.transcript().size());
         assertTrue(doc.mind().graph().isEmpty());
@@ -275,7 +293,7 @@ class UiTest {
         feed(Doc.MAIN, result(true, 0.5, 1));
         dev.vexelray.maistro.archive.Conversation saved = wiring.model().doc().session().saved(System.currentTimeMillis());
 
-        assertTrue(restart());
+        restart();
         wiring.model().change(d -> d.withLibrary(l -> Doc.Library.OPENING));
         assertTrue(resume(saved));
         Doc doc = wiring.model().doc();
@@ -379,13 +397,16 @@ class UiTest {
     }
 
     @Test
-    void aBusyBranchHoldsOffANewConversation() {
+    void aBusyBranchDoesNotHoldOffANewConversationAndGoesOnInItsHost() {
         chain();
         branch();
         show(Doc.MAIN);
         feed("b1", new AgentEvent.TextDelta(0, "working", ""));
-        assertFalse(wiring.model().doc().busy(), "the strand on screen is idle");
-        assertFalse(restart(), "but a branch is not");
+        String first = wiring.model().doc().meta().id();
+        restart();
+        assertFalse(first.equals(wiring.model().doc().meta().id()), "a new conversation");
+        assertTrue(hosts().running(first).orElseThrow().state().strand("b1").orElseThrow().busy(),
+                "the branch goes on working in the first conversation's host");
     }
 
     @Test
@@ -454,7 +475,7 @@ class UiTest {
                 dev.vexelray.maistro.archive.ConversationCodec.encode(wiring.model().doc().session().saved(System.currentTimeMillis())));
         assertEquals(1, saved.branches().size());
 
-        assertTrue(restart());
+        restart();
         assertTrue(resume(saved));
         Doc doc = wiring.model().doc();
         Strand b = doc.strand("b1").orElseThrow();
@@ -466,11 +487,14 @@ class UiTest {
     }
 
     @Test
-    void aNewConversationIsRefusedMidTurn() {
+    void aNewConversationMidTurnCutsNothingOff() {
         feed(Doc.MAIN, new AgentEvent.TextDelta(0, "half a rep", ""));
-        assertFalse(restart());
-        assertEquals(1, wiring.model().doc().transcript().size(), "nothing was cut off");
-        assertTrue(wiring.model().doc().status().contains("Escape"));
+        String first = wiring.model().doc().meta().id();
+        restart();
+        assertEquals(0, wiring.model().doc().transcript().size(), "the new one is empty");
+        HostServer firstHost = hosts().running(first).orElseThrow();
+        assertEquals(1, firstHost.state().main().transcript().size(), "nothing was cut off");
+        assertTrue(firstHost.state().anyBusy(), "the turn goes on in its host");
     }
 
     @Test
@@ -605,7 +629,9 @@ class UiTest {
         assertEquals(List.of(Doc.Account.HELD), said.chips());
         assertFalse(doc.busy(), "a held message is not a turn in progress");
         assertEquals(Fold.WAITING_FOR_SIGN_IN, doc.activity());
-        assertTrue(restart(), "and it does not hold off a new conversation");
+        restart();
+        assertEquals("", wiring.model().doc().transcript().turns().stream().map(Turn::text).findFirst().orElse(""),
+                "and it does not hold off a new conversation");
     }
 
     @Test
@@ -627,7 +653,7 @@ class UiTest {
     void aMessageSavedWhileHeldIsNotHeldWhenResumed() {
         send("hello");
         dev.vexelray.maistro.archive.Conversation saved = wiring.model().doc().session().saved(System.currentTimeMillis());
-        assertTrue(restart());
+        restart();
         assertTrue(resume(saved));
         assertTrue(wiring.model().doc().transcript().last().chips().isEmpty());
     }

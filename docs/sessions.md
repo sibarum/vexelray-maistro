@@ -1,8 +1,8 @@
 # Sessions: a host per conversation, its assets and its data
 
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
-keeping the conversation and sending a snapshot; so is slice 3a, Stop, paused and Resume from the window. The rest is
-not. It sits under [design.md](design.md), whose
+keeping the conversation and sending a snapshot; so are slices 3a and 3b, Stop, paused and Resume from the window, and one host
+per conversation in its session folder. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -287,10 +287,19 @@ require:
    one's events fold. What it settled that this page did not: Resume carries on from the window's own copy, not
    from the saved file, so a host that died mid-turn loses nothing the window had folded; and a host that cannot be
    started leaves the conversation paused with the reason, rather than falling back into the window's process.
-   *3b, not built: one host per conversation*, each a folder `~/.maistro/sessions/<conversation id>/` with its
-   `conversation.json`; Ctrl+N starting a new host and leaving the old one running; Ctrl+O listing every
-   conversation with its state and attaching to it or starting a host on it; today's `conversations/*.json` moved
-   into folders once; `Down.Restart` and `Down.Resume` within a host retired.
+   *3b built 2026-11-28: one host per conversation.* Each conversation is a folder
+   `~/.maistro/sessions/<conversation id>/`, holding `conversation.json` and, while it runs, its host's files; a
+   host started on a folder carries on with the conversation there (`HostServer.load`), or begins it under the
+   folder's name, and its `Keeper` writes only there. Ctrl+N opens a new conversation in a host of its own and
+   leaves the one on screen running, mid-turn or not; Ctrl+O lists every folder's conversation, the running ones
+   first (its lock held), and picking one attaches to its host or starts one on its folder
+   (`Client.openConversation`, `RemoteHost.open`). The conversations saved before folders are moved in, never over
+   one already there, before a host is found and before the list is read. `Down.Restart` and `Up.Restarted` are
+   gone, and the discovery protocol is `maistro-host/2`, so a host from before is not attached to. Things it
+   settled that this page did not: the host saves as each message is said as well as at rest, so a conversation
+   still in its first turn is listed, and a host that dies in it leaves what was asked; switching drops a message
+   held for the conversation left, and says so; `Down.Resume` stays, only for Resume to hand a new host the window's
+   own copy; and an in-process host (`--host=local`) writes no lock file, so the list calls it paused.
    *3c, not built: the icon*, Maistro's own `Shell_NotifyIcon` through the foreign function API in
    `vexelray-maistro-windows` (the framework's tray needs a window), with Open in Maistro (3b) and Stop, and a
    framework-notes entry.

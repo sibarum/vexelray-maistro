@@ -224,27 +224,20 @@ class HostTest {
     }
 
     @Test
-    void branchesAreNamedInTurnAndAgainAfterANewConversation() {
+    void branchesAreNamedInTurn() {
         host.branch("a");
         host.branch("a");
         assertEquals(List.of("b1", "b2"), of(Up.Branched.class).stream().map(Up.Branched::strand).toList());
-        host.restart();
-        assertEquals(1, of(Up.Restarted.class).size());
-        host.branch("a");
-        assertEquals("b1", of(Up.Branched.class).getLast().strand());
     }
 
     @Test
-    void aWorkingBranchIsNotMergedAndHoldsOffANewConversation() {
+    void aWorkingBranchIsNotMerged() {
         host.account(false);
         host.branch("a");
         host.say(say("b1", "go"));          // queued for its process: a turn on its way
         host.merge("b1");
         assertTrue(of(Up.Merged.class).isEmpty());
         assertEquals(Host.BRANCH_BUSY, of(Up.Status.class).getLast().text());
-        host.restart();
-        assertTrue(of(Up.Restarted.class).isEmpty());
-        assertEquals(Host.BUSY, of(Up.Status.class).getLast().text());
     }
 
     @Test

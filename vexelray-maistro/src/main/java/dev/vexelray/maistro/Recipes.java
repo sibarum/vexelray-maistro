@@ -115,13 +115,14 @@ final class Recipes {
         Launch launch = new Launch(claude, agentModel, permissionMode, cwd);
         AppHome home = AppHome.of(Maistro.APP);
         if (where.equals(PROCESS)) {
-            return new HostOpener.Processes(opens, home.file("sessions"), launch);
+            return new HostOpener.Processes(opens, home.file("sessions"), home.file("conversations"), launch);
         }
         if (!where.equals(LOCAL)) {
             throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);
         }
-        return new HostOpener.InProcess(launch, () -> Tools.standard(Maistro.APP, cwd, home.file("mcp.json")),
-                home.file("conversations"));
+        return new HostOpener.InProcess(launch,
+                folder -> Tools.standard(Maistro.APP, cwd, folder.resolve("mcp.json")),
+                home.file("sessions"));
     }
 
     /** {@code --host=process}: the session host is a process of its own. */
@@ -141,12 +142,14 @@ final class Recipes {
     }
 
     /**
-     * The saved conversations under the application's home ({@code ~/.maistro/conversations}, or under
-     * {@code -Dmaistro.home}), as the window reads them for Ctrl+O. The session host writes them, never the window.
+     * The conversations, one session folder each under the application's home ({@code ~/.maistro/sessions}, or under
+     * {@code -Dmaistro.home}), as the window lists them for Ctrl+O. The session hosts write them, never the window;
+     * those saved before session folders, in {@code conversations}, are moved in as the list is read.
      */
     @Provides
-    Archive archive(Sender<Work.ListAll> lists, Sender<Work.Read> reads) {
-        return new Archive(AppHome.of(Maistro.APP).file("conversations"), lists, reads);
+    Archive archive(Sender<Work.ListAll> lists) {
+        AppHome home = AppHome.of(Maistro.APP);
+        return new Archive(home.file("sessions"), home.file("conversations"), lists);
     }
 
     /** Every command. The chords for them, zoom's among them, are {@link Screen}'s. */

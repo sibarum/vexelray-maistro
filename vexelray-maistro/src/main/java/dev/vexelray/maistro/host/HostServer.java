@@ -1,8 +1,12 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.archive.ConversationFiles;
+import dev.vexelray.maistro.session.MapState;
+import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionCodec;
 import dev.vexelray.maistro.session.SessionFold;
 import dev.vexelray.maistro.session.SessionState;
+import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -86,11 +90,35 @@ public final class HostServer implements Events, SessionHost {
     private final Set<PeerId> attached = new LinkedHashSet<>();
 
     private HostServer(Conduit conduit, Launch launch, Toolset toolset, Executor work, ExecutorService owned,
-                       Keeper keeper) {
+                       Path folder, Keeper keeper) {
         this.conduit = conduit;
         this.owned = owned;
         this.keeper = keeper;
         this.host = new Host(launch, toolset, this, work);
+        if (folder != null) {
+            // A session folder is named by its conversation's id, so a new one is that conversation from the start.
+            long now = System.currentTimeMillis();
+            this.state = new SessionState(new Meta(folder.getFileName().toString(), "", now),
+                    java.util.List.of(Strand.MAIN_EMPTY), MapState.EMPTY);
+        }
+    }
+
+    /**
+     * Carry on with the conversation saved in {@code folder}, if it has one: each strand's next message resumes its
+     * Claude Code session. Before the conduit starts, so no client sees the session before it.
+     */
+    private void load(Path folder) {
+        if (folder == null) {
+            return;
+        }
+        try {
+            ConversationFiles.read(folder).ifPresent(json -> {
+                LOG.info("carrying on with the conversation saved in {}", folder);
+                host.resume(json);
+            });
+        } catch (java.io.IOException e) {
+            LOG.warn("could not read the conversation saved in " + folder + "; starting it empty", e);
+        }
     }
 
     /**
@@ -98,23 +126,23 @@ public final class HostServer implements Events, SessionHost {
      * window's own host when it runs one in its process ({@code --host=local}), and a test's. It owns the toolset
      * from here, and closes it. Its processes are started and written to on virtual threads of its own.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset, Path conversations) {
+    public static HostServer start(String name, Launch launch, Toolset toolset, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return start(name, launch, toolset, threads, threads, conversations);
+        return start(name, launch, toolset, threads, threads, folder);
     }
 
     /**
      * As {@link #start(String, Launch, Toolset, Path)}, with the host's processes started and written to on
-     * {@code work}: for a test that runs that work itself, when it chooses. {@code conversations} null keeps nothing.
+     * {@code work}: for a test that runs that work itself, when it chooses. {@code folder} null keeps nothing.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work, Path conversations) {
-        return start(name, launch, toolset, work, null, conversations);
+    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work, Path folder) {
+        return start(name, launch, toolset, work, null, folder);
     }
 
     private static HostServer start(String name, Launch launch, Toolset toolset, Executor work,
-                                    ExecutorService owned, Path conversations) {
+                                    ExecutorService owned, Path folder) {
         String endpoint = Endpoint.local(name);
-        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned, conversations);
+        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned, folder);
     }
 
     /**
@@ -123,21 +151,21 @@ public final class HostServer implements Events, SessionHost {
      * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset from
      * here, and closes it.
      */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Path conversations) {
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return listen(socket, launch, toolset, threads, threads, conversations);
+        return listen(socket, launch, toolset, threads, threads, folder);
     }
 
     /**
      * As {@link #listen(Path, Launch, Toolset, Path)}, with the host's processes started and written to on
-     * {@code work}. {@code conversations} null keeps nothing.
+     * {@code work}. {@code folder} null keeps nothing.
      */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work, Path conversations) {
-        return listen(socket, launch, toolset, work, null, conversations);
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work, Path folder) {
+        return listen(socket, launch, toolset, work, null, folder);
     }
 
     private static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work,
-                                     ExecutorService owned, Path conversations) {
+                                     ExecutorService owned, Path folder) {
         Path absolute = socket.toAbsolutePath();
         if (Endpoint.fitsSocket(absolute)) {
             try {
@@ -147,21 +175,22 @@ public final class HostServer implements Events, SessionHost {
             }
             String endpoint = Endpoint.uds(absolute);
             return open(UdsTransport.listening(absolute).sendTimeout(Endpoint.SEND_TIMEOUT), () -> endpoint, launch,
-                    toolset, work, owned, conversations);
+                    toolset, work, owned, folder);
         }
         LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", absolute);
         TcpTransport tcp = TcpTransport.listening(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
                 .sendTimeout(Endpoint.SEND_TIMEOUT);
-        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned, conversations);
+        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned, folder);
     }
 
     /** The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only then. */
     private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch, Toolset toolset,
-                                   Executor work, ExecutorService owned, Path conversations) {
+                                   Executor work, ExecutorService owned, Path folder) {
         Conduit conduit = new DefaultConduit("maistro-host", transport, Wire.registry());
-        HostServer server = new HostServer(conduit, launch, toolset, work, owned,
-                conversations == null ? null : new Keeper(conversations, System::currentTimeMillis));
+        HostServer server = new HostServer(conduit, launch, toolset, work, owned, folder,
+                folder == null ? null : new Keeper(folder, System::currentTimeMillis));
         server.listen();
+        server.load(folder);
         try {
             conduit.start().toCompletableFuture().get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -208,7 +237,6 @@ public final class HostServer implements Events, SessionHost {
         conduit.subscribe(Wire.BRANCH, (m, ctx) -> host.branch(m.nodeId()));
         conduit.subscribe(Wire.MERGE, (m, ctx) -> host.merge(m.strand()));
         conduit.subscribe(Wire.ABANDON, (m, ctx) -> host.abandon(m.strand()));
-        conduit.subscribe(Wire.RESTART, (m, ctx) -> host.restart());
         conduit.subscribe(Wire.RESUME, (m, ctx) -> host.resume(m.conversation()));
         conduit.subscribe(Wire.STOP, (m, ctx) -> stop());
         conduit.addPeerListener(new PeerListener() {
@@ -320,7 +348,9 @@ public final class HostServer implements Events, SessionHost {
                 it.remove();
             }
         }
-        if (keeper != null && !state.anyBusy()) {
+        // At rest, and as each message is said: a conversation still in its first turn is then on disk, so it is
+        // listed (Ctrl+O), and a host that dies mid-turn leaves what was asked.
+        if (keeper != null && (!state.anyBusy() || type == Wire.HUMAN_SAID)) {
             keeper.offer(state);
         }
     }

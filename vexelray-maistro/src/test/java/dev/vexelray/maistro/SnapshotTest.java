@@ -44,6 +44,13 @@ class SnapshotTest {
     @TempDir
     Path home;
 
+    /** The session folder the host serves: named, as every one is, by its conversation's id. */
+    private static final String FOLDER = "20261128-120000-ab12";
+
+    private Path folder() {
+        return home.resolve("sessions").resolve(FOLDER);
+    }
+
     private final List<Runnable> queued = new CopyOnWriteArrayList<>();
     private HostServer server;
     private Model model;
@@ -54,7 +61,7 @@ class SnapshotTest {
         Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
         server = HostServer.start("snapshot-test-" + UUID.randomUUID(),
                 new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, queued::add,
-                home.resolve("conversations"));
+                folder());
         model = new Model();
         client = Client.connect(model, server.endpoint(), "");
         client.accountChecked(client.checkAccount().check(),
@@ -164,7 +171,7 @@ class SnapshotTest {
         host().lane(Host.MAIN).onEvent(new AgentEvent.AssistantText("m1", "Hi.", ""));
         host().lane(Host.MAIN).onEvent(result());
         String id = server.state().meta().id();
-        Path file = ConversationFiles.file(home.resolve("conversations"), id);
+        Path file = folder().resolve(ConversationFiles.FILE);
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!Files.exists(file) && System.nanoTime() < until) {
             Thread.sleep(5);
@@ -174,13 +181,28 @@ class SnapshotTest {
     }
 
     @Test
-    void theHostAndItsWindowsNameANewConversationAlike() throws Exception {
-        String before = server.state().meta().id();
-        assertTrue(client.restart());
+    void aHostOnAFolderIsThatConversationAndANewOneThereCarriesItOn() throws Exception {
+        assertEquals(FOLDER, server.state().meta().id(), "named by its folder");
+        assertEquals(server.state().meta(), model.doc().meta(), "and its window agrees");
+
+        client.send("hello");
         assertTrue(client.sync());
-        assertFalse(before.equals(server.state().meta().id()), "a new conversation, under a new id");
-        assertEquals(server.state().meta(), model.doc().meta());
-        assertEquals("New conversation", model.doc().status());
+        feed(new AgentEvent.SessionInit("sess-1", "opus", "C:/work", "default", "2.1", List.of(), Json.parse("{}")));
+        feed(new AgentEvent.AssistantText("m1", "Hi.", ""));
+        feed(result());
+        client.close();
+        server.close();
+
+        server = HostServer.start("snapshot-test-again-" + UUID.randomUUID(), new Launch("", "", "", ""),
+                new Toolset(List.of(), home.resolve("mcp2.json")), queued::add, folder());
+        assertEquals(FOLDER, server.state().meta().id());
+        assertEquals(List.of("hello", "Hi."),
+                server.state().main().transcript().turns().stream().map(Turn::text).toList(),
+                "it carries on with what was saved there");
+        assertEquals("sess-1", server.state().main().agent().sessionId(), "and resumes its Claude Code session");
+        client = Client.connect(model = new Model(), server.endpoint(), "");
+        assertTrue(client.sync());
+        assertEquals(2, model.doc().transcript().size());
     }
 
     @Test

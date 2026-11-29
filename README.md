@@ -85,8 +85,8 @@ groups the button with other Java programs, and pinning it pins Java. The native
 | Enter (in the composer) | send |
 | Escape | close the list of conversations if it is open, else interrupt the agent's turn |
 | Ctrl+L | put the keyboard in the composer |
-| Ctrl+N | a new conversation (refused while the agent is mid-turn: Escape first) |
-| Ctrl+O | the saved conversations, newest first; click one, or Enter, to carry on with it |
+| Ctrl+N | a new conversation, in a session host of its own; the one on screen goes on in its host, mid-turn or not |
+| Ctrl+O | every conversation, the running ones first, then newest first; click one, or Enter, to open it (attaching to its host, or starting one on it) |
 | Ctrl+B | a branch from the focused node of the map (also "Branch from here" in the context stream) |
 | Ctrl+Shift+Q | stop the session host: every agent ends and the conversation is paused; Resume (in Send's place) carries it on in a new host |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | show or hide the conversation, the mind map, the context stream |
@@ -124,9 +124,8 @@ part of the map. **Abandon** ends its process and drops it, staged nodes and all
 back: a branch only adds, so a node the map has as it is stays put, an id the branch used for something else
 comes in renamed as `id~<branch>` with its links following, and nothing carved comes back. The main transcript
 gets a note saying what came in, and the main agent, which never saw the branch, is told with its next message
-what the branch last said and what it added (the message wears `told · 1 merged branch`). Ctrl+N is refused
-while any strand is working, and a saved conversation keeps its branches, each
-resuming its own session.
+what the branch last said and what it added (the message wears `told · 1 merged branch`). A conversation
+keeps its branches in its session folder, each resuming its own session when a host is started on it.
 
 ## How it is put together
 
@@ -137,7 +136,7 @@ Read these in this order.
 | `Recipes.java` | **what this application builds.** One `@Provides` method per part; `MaistroAppWiring`, which builds them in order, is generated from it while the project compiles. A part's phase is the latest phase of anything it takes, so there is none to declare. New parts go here. |
 | `Doc.java`, `Model.java` | everything the window knows, as one immutable value changed only by functions of the current value, committed through atchung's `State`: the session it folds (`session/SessionState`), and what is the window's own (the strand on screen, the node picked, the panes, the account, the saved list, the status line). |
 | `Client.java`, `Fold.java` | the window's side of the session: `Client` gets a host from `HostOpener` (a process host found or started by the `OpenSessionHost` job, or one in this process), attaches to it without waiting, holds what is said until then, and sends the human's commands (what a message is sent with is worked out here), Stop and Resume; it checks the account; `Fold` turns each event the host sends into one commit to the model. |
-| `Archive.java` | the saved conversations as the window reads them for Ctrl+O, one JSON file each under `~/.maistro/conversations/`. The session host writes them (`host/Keeper`), never the window. |
+| `Archive.java` | the conversations as the window lists them for Ctrl+O, one session folder each under `~/.maistro/sessions/<id>/` (`conversation.json`, and its host's files while one runs). The session hosts write them (`host/Keeper`), never the window; those saved before session folders (`~/.maistro/conversations/*.json`) are moved in. |
 | `Ui.java` and its panes | the window: `PaneRail`, `ConversationPane`, `MapPane`, `ContextPane`. Hold no state; `show(Doc)` writes everything derived from the session. |
 | `Actions.java` | every command and its chord. |
 | `Session.java` | what comes back next time (the panes), in the framework's one settings store. |
@@ -313,9 +312,11 @@ it, one `#process` line per process, so a branch's messages land below main's.
 A run under `ottermate` that ends a turn saves the conversation into your real `~/.maistro`. To keep a check
 out of it, give the run a home of its own. That moves the settings and the log there too
 (`target/ottermate-home/logs/`), so read the log there. `new-conversation.txt` (with `fake-claude.cmd`) and
-`new-conversation-refused.txt` (with `fake-claude-permission.cmd`) check Ctrl+N that way, and `resume.txt` (with
-`fake-claude.cmd`) saves a conversation, resumes it from Ctrl+O and checks the agent restarts with `--resume` (in the
-log):
+`new-conversation-mid-turn.txt` (with `fake-claude-permission.cmd`) check Ctrl+N that way: the second presses it while
+the agent waits on an ask, finds that conversation running in Ctrl+O, and opens it again to the same ask. `resume.txt`
+(with `fake-claude.cmd`) opens a conversation again from Ctrl+O, and `switch.txt` (with `fake-claude.cmd`, and no
+`--host=local`) has two conversations running in two host processes and switches between them. A host carrying a
+conversation on from its folder starts the agent with `--resume`, which `stop-resume.txt` checks (in the host's log):
 
 ```
 ottermate --script src/test/ottermate/new-conversation.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home" "-Dapp.args=--claude=src/test/ottermate/fake-claude.cmd --host=local"

@@ -14,9 +14,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
- * Keeps a session host's conversation on disk (docs/sessions.md, slice 2b): written into the saved conversations'
- * folder ({@link ConversationFiles}) each time the session comes to rest with something new in it, and once more as
- * the host ends, whatever it was doing. The host, not a window, keeps it, so a turn that ends while no window is open
+ * Keeps a session host's conversation on disk (docs/sessions.md, slices 2b and 3b): written into its session folder
+ * ({@link ConversationFiles}) as each message is said, each time the session comes to rest with something new in it,
+ * and once more as the host ends, whatever it was doing. The host, not a window, keeps it, so a turn that ends while no window is open
  * is saved, and so is the conversation of a host that ends itself.
  *
  * <h2>Threads</h2>
@@ -44,7 +44,7 @@ final class Keeper {
     private boolean closed;
 
     /**
-     * @param dir   the saved conversations' folder
+     * @param dir   the session's folder, whose {@code conversation.json} is written
      * @param clock the time each save is stamped with, in epoch milliseconds
      */
     Keeper(Path dir, LongSupplier clock) {
@@ -84,7 +84,7 @@ final class Keeper {
             return;
         }
         try {
-            ConversationFiles.write(dir, s.meta().id(), ConversationCodec.encode(s.saved(clock.getAsLong())));
+            ConversationFiles.write(dir, ConversationCodec.encode(s.saved(clock.getAsLong())));
             written = s;
             LOG.debug("saved conversation {} in {}", s.meta().id(), dir);
         } catch (IOException e) {

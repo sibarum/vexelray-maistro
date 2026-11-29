@@ -2,22 +2,29 @@ package dev.vexelray.maistro;
 
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.archive.ConversationFiles;
+import dev.vexelray.maistro.archive.Summary;
 import dev.vexelray.maistro.chat.Turn;
+import dev.vexelray.maistro.host.HostDiscovery;
+import dev.vexelray.maistro.host.Launch;
 import dev.vexelray.maistro.session.SessionState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import sibarum.atchung.Sender;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The window's side of the saved conversations: listing them and reading one, through the jobs themselves, with the
- * job lane replaced by lists of requests the test runs by hand. Writing them is the session host's ({@code KeeperTest}).
+ * The conversations as the window lists them (docs/sessions.md, slice 3b): one session folder each, each saying
+ * whether its host runs, the running ones first; and the saved conversations from before session folders moved in.
+ * The job lane is replaced by a list of requests the test runs through the job itself. Writing them is the session
+ * host's ({@code KeeperTest}).
  */
 class ArchiveTest {
 
@@ -25,48 +32,88 @@ class ArchiveTest {
     Path home;
 
     private final List<Work.ListAll> lists = new ArrayList<>();
-    private final List<Work.Read> reads = new ArrayList<>();
 
-    private Archive archive() {
-        return new Archive(home.resolve("conversations"), Sender.collecting(Work.ListAll.TOPIC, lists),
-                Sender.collecting(Work.Read.TOPIC, reads));
+    private Path sessions() {
+        return home.resolve("sessions");
     }
 
-    /** A conversation with {@code text} said in it, written as the host would write it. */
-    private SessionState saved(Archive a, String text) throws Exception {
-        SessionState s = SessionState.startingAt(System.currentTimeMillis())
+    private Path old() {
+        return home.resolve("conversations");
+    }
+
+    private Archive archive() {
+        return new Archive(sessions(), old(), Sender.collecting(Work.ListAll.TOPIC, lists));
+    }
+
+    /** A conversation with {@code text} said in it, saved at {@code at}. */
+    private static SessionState said(String text) {
+        return SessionState.startingAt(System.currentTimeMillis())
                 .withStrand(Doc.MAIN, x -> x.withTranscript(t -> t.append(id -> Turn.human(id, text))))
                 .withMeta(m -> m.titled(text));
-        ConversationFiles.write(a.dir(), s.meta().id(), ConversationCodec.encode(s.saved(1)));
+    }
+
+    /** Written into its session folder, as its host would write it. */
+    private SessionState saved(String text, long at) throws Exception {
+        SessionState s = said(text);
+        ConversationFiles.write(ConversationFiles.folder(sessions(), s.meta().id()),
+                ConversationCodec.encode(s.saved(at)));
         return s;
     }
 
-    @Test
-    void loadingHandsOverTheConversationOrSaysWhyNot() throws Exception {
-        Archive a = archive();
-        SessionState s = saved(a, "hello");
-        a.load(s.meta().id());
-        a.load("no-such");
-        assertEquals(2, reads.size());
-        Work.Loaded found = new ReadConversation().run(reads.get(0));
-        Work.Loaded missing = new ReadConversation().run(reads.get(1));
-        assertEquals("", found.problem());
-        assertEquals("hello", ConversationCodec.decode(found.json()).title());
-        assertTrue(missing.problem().startsWith("Could not"), missing.problem());
+    private List<Summary> listed() {
+        archive().list();
+        return new ListConversations().run(lists.removeLast()).rows();
     }
 
     @Test
-    void listingListsWhatTheHostWrote() throws Exception {
-        Archive a = archive();
-        saved(a, "one");
-        saved(a, "two");
-        a.list();
-        Work.Listed listed = new ListConversations().run(lists.getFirst());
-        assertEquals(2, listed.rows().size());
+    void theListShowsEachConversationTheRunningOnesFirst() throws Exception {
+        SessionState older = saved("older, running", 1000);
+        saved("newer, paused", 2000);
+        try (HostDiscovery d = HostDiscovery.publish(ConversationFiles.folder(sessions(), older.meta().id()),
+                "tcp:1", new Launch("", "", "", ""))) {
+            List<Summary> rows = listed();
+            assertEquals(List.of("older, running", "newer, paused"), rows.stream().map(Summary::title).toList());
+            assertTrue(rows.get(0).running());
+            assertFalse(rows.get(1).running());
+            assertTrue(rows.get(0).detail(java.time.ZoneOffset.UTC).startsWith("running · "));
+        }
+        assertFalse(listed().getFirst().running(), "its host gone, it is paused, and newest first again");
     }
 
     @Test
-    void anEmptyFolderIsAnEmptyList() {
+    void aFolderWithNothingSaidYetIsNotListed() throws Exception {
+        Files.createDirectories(sessions().resolve("20261128-000000-0000"));
+        assertTrue(listed().isEmpty());
+    }
+
+    @Test
+    void conversationsSavedBeforeSessionFoldersAreMovedIntoThem() throws Exception {
+        SessionState s = said("from before");
+        Files.createDirectories(old());
+        Files.writeString(old().resolve(s.meta().id() + ".json"), ConversationCodec.encode(s.saved(1)));
+
+        assertEquals(List.of("from before"), listed().stream().map(Summary::title).toList());
+        assertTrue(Files.exists(ConversationFiles.file(sessions(), s.meta().id())));
+        assertFalse(Files.exists(old().resolve(s.meta().id() + ".json")), "moved, not copied");
+        assertEquals(0, ConversationFiles.migrate(old(), sessions()), "and moving again moves nothing");
+    }
+
+    @Test
+    void aSavedConversationWhoseFolderIsTakenStaysWhereItIs() throws Exception {
+        SessionState s = saved("in its folder", 2000);
+        Files.createDirectories(old());
+        Path stale = old().resolve(s.meta().id() + ".json");
+        Files.writeString(stale, ConversationCodec.encode(said("an older copy").saved(1)));
+
+        assertEquals(0, ConversationFiles.migrate(old(), sessions()));
+        assertTrue(Files.exists(stale), "nothing is written over");
+        assertEquals("in its folder",
+                ConversationCodec.decode(Files.readString(ConversationFiles.file(sessions(), s.meta().id()))).title());
+    }
+
+    @Test
+    void anEmptyHomeIsAnEmptyList() {
+        assertTrue(listed().isEmpty());
         assertTrue(archive().summaries().isEmpty());
     }
 }
