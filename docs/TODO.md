@@ -19,12 +19,11 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 - [ ] See a host's Open in Maistro bring the running window to the front from a real click. In the check the choice
       is a posted message and the window a cloaked background run, so `Tray.raise` is refused there.
 - [ ] A host's icon on Linux (a StatusNotifierItem over D-Bus) and macOS (an NSStatusItem): `LinuxTray` and
-      `MacosTray` show nothing yet. And see the Windows icon from the native image, whose metadata is written and
-      unrun.
+      `MacosTray` show nothing yet.
 - [ ] Stop has a chord (Ctrl+Shift+Q) and the icon's menu, and no button in the window; the design canvas places one.
-- [ ] See a session host started from the native image, and on Linux. Only the JVM run on Windows has been seen;
-      `LinuxDetacher` and `MacosDetacher` are untested, and macOS has no `setsid`, so a terminal's hang-up reaches
-      its host.
+- [ ] See a session host on Linux. On Windows both the JVM run and the native image have been seen (the hop, the
+      socket, the icon and Stop from it, 2026-11-29); `LinuxDetacher` and `MacosDetacher` are untested, and macOS has
+      no `setsid`, so a terminal's hang-up reaches its host.
 - [ ] Signing in (guide, *Signing in*), after the status check, card, mid-session expiry and the card's Sign in: the
       account in Settings with Sign out. Also find out whether a CLI already running picks up a sign-in made after it
       started: the message kept on `authentication_failed` goes back to the same process.

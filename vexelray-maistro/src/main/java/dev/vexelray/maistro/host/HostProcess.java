@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A session host as a process of its own (docs/sessions.md, slice 2): the same program as the window, started with
@@ -169,22 +170,18 @@ public final class HostProcess {
             System.exit(1);
             return;
         }
-        HostDiscovery discovery;
-        try {
-            discovery = HostDiscovery.publish(dir, server.endpoint(), launch);
-        } catch (IOException e) {
-            LOG.error("the session host for " + dir + " could not say where it listens: " + e.getMessage());
-            server.close();
-            Logging.flush();
-            System.exit(1);
-            return;
-        }
         Tray.Icon icon = showIcon(dir, iconResource, launch, server, AppHome.of(app).file("windows"));
+        // What ending the host does is in place before it says where it listens: a window can attach and send Stop
+        // the moment the discovery file is written, and a Stop with nothing to run would leave the host running.
+        AtomicReference<HostDiscovery> found = new AtomicReference<>();
         AtomicBoolean closed = new AtomicBoolean();
         Runnable end = () -> {
             if (closed.compareAndSet(false, true)) {
                 icon.close();
-                discovery.close();
+                HostDiscovery d = found.get();
+                if (d != null) {
+                    d.close();
+                }
                 server.close();
                 Logging.flush();
             }
@@ -195,6 +192,14 @@ public final class HostProcess {
             end.run();
             System.exit(0);
         });
+        try {
+            found.set(HostDiscovery.publish(dir, server.endpoint(), launch));
+        } catch (IOException e) {
+            LOG.error("the session host for " + dir + " could not say where it listens: " + e.getMessage());
+            end.run();
+            System.exit(1);
+            return;
+        }
         LOG.info("session host for {} running as pid {}, at {}", dir, ProcessHandle.current().pid(),
                 server.endpoint());
 
