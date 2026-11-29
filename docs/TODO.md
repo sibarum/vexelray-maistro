@@ -10,12 +10,12 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Saved conversations become session folders, with one host per conversation (slice 3's Resume starting a host
-      on its folder). Until then they are `~/.maistro/conversations/<id>.json`, written by the host, and one host
-      carries every conversation its window switches to.
-- [ ] The window blocks before it opens while a new session host starts (about half a second on a JVM, up to
-      `RemoteHost.START_WAIT`), and a window that loses its host only says so on the status line. Both go with
-      slice 3's *starting* and *paused* states. A host that cannot be started falls back into the window's process.
+- [ ] Sessions, slice 3b ([sessions.md](sessions.md)): one host per conversation, each a session folder with its
+      `conversation.json`; Ctrl+N a new host, Ctrl+O every conversation with its state; the old saved files moved
+      into folders. Until then one host carries every conversation its window switches to.
+- [ ] Sessions, slice 3c: the host's icon in the notification area, with Open in Maistro and Stop. The framework's
+      tray needs a window, so this is Maistro's own, and a framework-notes entry.
+- [ ] Stop has a chord (Ctrl+Shift+Q) and no button; the window's design canvas places one, or the icon will.
 - [ ] See a session host started from the native image, and on Linux. Only the JVM run on Windows has been seen;
       `LinuxDetacher` and `MacosDetacher` are untested, and macOS has no `setsid`, so a terminal's hang-up reaches
       its host.

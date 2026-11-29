@@ -187,6 +187,15 @@ public final class Host implements AutoCloseable {
         emit(Wire.ABANDONED, seq -> new Up.Abandoned(seq, id));
     }
 
+    /**
+     * The host is to end ({@code Down.Stop}): every process ends, whatever it was doing, and the clients hear
+     * {@link Up.Stopping}, the last event, so they know it was told to go. Ending the host itself is its server's.
+     */
+    public void stop() {
+        retireAll();
+        emit(Wire.STOPPING, seq -> new Up.Stopping(seq, ""));
+    }
+
     /** A new conversation: every process ends. Not while any strand is working. */
     public void restart() {
         if (busy()) {

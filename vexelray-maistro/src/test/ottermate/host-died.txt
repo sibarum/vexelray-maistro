@@ -1,0 +1,11 @@
+await status.host paused
+await status.message ended unexpectedly
+settle
+find hello
+shot target/host-died.png
+click host.resume
+await status.host running
+await status.message Resumed
+settle
+find hello
+shot target/host-died-resumed.png

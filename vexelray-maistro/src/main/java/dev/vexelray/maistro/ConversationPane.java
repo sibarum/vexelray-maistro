@@ -104,6 +104,10 @@ final class ConversationPane {
     private volatile Runnable cancelSignIn = () -> { };
 
     private volatile Consumer<String> send = text -> { };
+    /** What Resume does: carry the paused conversation on in a new session host. */
+    private volatile Runnable resumeHost = () -> { };
+    private final IconButton sendButton;
+    private final Button resumeButton;
     private volatile Answer answer = (turn, allow) -> { };
 
     private volatile Always always = (turn, offer) -> { };
@@ -159,11 +163,15 @@ final class ConversationPane {
         composer.node().width(Length.grow(1f)).font(Type.UI).textSize(Type.BODY);
         gui.landmark(Landmarks.COMPOSER, composer.node());
 
-        IconButton sendButton = new IconButton(gui, Icon.ARROW_UP, "Send")
+        sendButton = new IconButton(gui, Icon.ARROW_UP, "Send")
                 .size(Type.TARGET, Type.ICON)
                 .tip("Send (Enter)");
         Presses.on(gui, sendButton, () -> submit(composer.text()));
         gui.landmark(Landmarks.SEND, sendButton.node());
+        resumeButton = new Button(gui, "Resume").kind(Button.Kind.PRIMARY);
+        Presses.on(gui, resumeButton, () -> resumeHost.run());
+        resumeButton.node().visible(false);
+        gui.landmark(Landmarks.RESUME_HOST, resumeButton.node());
 
         Node composerRow = gui.row()
                 .width(Length.FILL)
@@ -171,7 +179,7 @@ final class ConversationPane {
                 .gap(Type.TIGHT)
                 .alignItems(AlignItems.CENTER)
                 .border(Length.dp(1), Look.RULE)
-                .children(composer.node(), sendButton.node());
+                .children(composer.node(), sendButton.node(), resumeButton.node());
 
         fromLabel = gui.text("").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.ACCENT));
         gui.landmark(Landmarks.COMPOSER_FROM, fromLabel);
@@ -307,6 +315,20 @@ final class ConversationPane {
     /** What Check again does. */
     void onCheckAccount(Runnable handler) {
         this.checkAccount = handler;
+    }
+
+    /** What Resume, in the send button's place while the conversation is paused, does. */
+    void onResumeHost(Runnable handler) {
+        this.resumeHost = handler;
+    }
+
+    /**
+     * Whether the conversation is paused, with no session host: then Resume takes Send's place. Enter in the composer
+     * still sends, and a message said while paused starts a host and waits for it.
+     */
+    void showConnection(Doc.Connection c) {
+        sendButton.node().visible(!c.isPaused());
+        resumeButton.node().visible(c.isPaused());
     }
 
     /** What the sign-in buttons do, given the account to sign in with, and what Cancel does. */

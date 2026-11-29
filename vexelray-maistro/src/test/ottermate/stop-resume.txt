@@ -1,0 +1,26 @@
+await composer
+await status.host running
+click composer
+type hello
+key ENTER
+await status.agent idle
+key CTRL+SHIFT+Q
+await status.host paused
+await status.message Stopped
+settle
+find hello
+shot target/stop-paused.png
+click host.resume
+await status.host running
+await status.message Resumed
+settle
+find hello
+find Surprise drives
+shot target/stop-resumed.png
+click composer
+type and again
+key ENTER
+await status.agent idle
+settle
+find and again
+shot target/stop-sent.png

@@ -187,6 +187,11 @@ public final class HostProcess {
             }
         };
         Runtime.getRuntime().addShutdownHook(new Thread(end, "maistro-host-end"));
+        server.whenStopped(() -> {
+            LOG.info("stopped by a client: the session host ends");
+            end.run();
+            System.exit(0);
+        });
         LOG.info("session host for {} running as pid {}, at {}", dir, ProcessHandle.current().pid(),
                 server.endpoint());
 

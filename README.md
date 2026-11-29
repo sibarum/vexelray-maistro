@@ -88,6 +88,7 @@ groups the button with other Java programs, and pinning it pins Java. The native
 | Ctrl+N | a new conversation (refused while the agent is mid-turn: Escape first) |
 | Ctrl+O | the saved conversations, newest first; click one, or Enter, to carry on with it |
 | Ctrl+B | a branch from the focused node of the map (also "Branch from here" in the context stream) |
+| Ctrl+Shift+Q | stop the session host: every agent ends and the conversation is paused; Resume (in Send's place) carries it on in a new host |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | show or hide the conversation, the mind map, the context stream |
 | Ctrl+= / Ctrl+- / Ctrl+0 | zoom |
 
@@ -135,7 +136,7 @@ Read these in this order.
 | --- | --- |
 | `Recipes.java` | **what this application builds.** One `@Provides` method per part; `MaistroAppWiring`, which builds them in order, is generated from it while the project compiles. A part's phase is the latest phase of anything it takes, so there is none to declare. New parts go here. |
 | `Doc.java`, `Model.java` | everything the window knows, as one immutable value changed only by functions of the current value, committed through atchung's `State`: the session it folds (`session/SessionState`), and what is the window's own (the strand on screen, the node picked, the panes, the account, the saved list, the status line). |
-| `Client.java`, `Fold.java` | the window's side of the session: `Client` sends the session host the human's commands (what a message is sent with is worked out here) and checks the account; `Fold` turns each event the host sends into one commit to the model. |
+| `Client.java`, `Fold.java` | the window's side of the session: `Client` gets a host from `HostOpener` (a process host found or started by the `OpenSessionHost` job, or one in this process), attaches to it without waiting, holds what is said until then, and sends the human's commands (what a message is sent with is worked out here), Stop and Resume; it checks the account; `Fold` turns each event the host sends into one commit to the model. |
 | `Archive.java` | the saved conversations as the window reads them for Ctrl+O, one JSON file each under `~/.maistro/conversations/`. The session host writes them (`host/Keeper`), never the window. |
 | `Ui.java` and its panes | the window: `PaneRail`, `ConversationPane`, `MapPane`, `ContextPane`. Hold no state; `show(Doc)` writes everything derived from the session. |
 | `Actions.java` | every command and its chord. |
@@ -333,6 +334,13 @@ afterwards (its pid is in `sessions/<id>/host.info`), or it ends itself ten minu
 ottermate --script src/test/ottermate/detach-close.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home-detach" "-Dapp.args=--claude=src/test/ottermate/fake-claude-slow.cmd"
 ottermate --script src/test/ottermate/detach-reopen.txt --launch mvn.cmd exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home-detach" "-Dapp.args=--claude=src/test/ottermate/fake-claude-slow.cmd"
 ```
+
+`stop-resume.txt` (with `fake-claude.cmd`, and a home of its own) stops the host with Ctrl+Shift+Q, checks the
+conversation is paused with Resume in Send's place, resumes it in a new host and sends again; the new host's log
+shows the agent started with `--resume`. `host-died.txt` is the second half of a check that kills the host from
+outside: start the window with `ottermate start --launch ...`, send a message, end the host's process (its pid is in
+`sessions/<id>/host.info`), then run it to see the conversation paused saying the host ended unexpectedly, and
+resumed. Stop the hosts a check leaves by their pid, not by name: a real one of yours may be running.
 
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs
 at shutdown is seen in these checks.

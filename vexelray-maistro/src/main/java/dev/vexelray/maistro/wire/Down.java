@@ -106,4 +106,13 @@ public final class Down {
     @IntrabufMessage(name = "maistro.Resume", id = 2012, compat = Compat.BACKWARD)
     public record Resume(@Field(nonNull = true) String conversation) {
     }
+
+    /**
+     * End the session host (docs/sessions.md, <i>Paused and Resume</i>): every agent's process ends, a turn in
+     * progress ends as interrupted and an ask waiting lapses ({@link Up.Stopping} says so first), the conversation is
+     * saved, and the host goes. The conversation is then paused, and Resume carries on with it in a new host.
+     */
+    @IntrabufMessage(name = "maistro.Stop", id = 2013, compat = Compat.BACKWARD)
+    public record Stop() {
+    }
 }

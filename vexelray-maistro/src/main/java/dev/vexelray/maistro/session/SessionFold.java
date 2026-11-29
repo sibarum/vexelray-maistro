@@ -77,6 +77,7 @@ public final class SessionFold {
         s.on(Wire.RESUMED, SessionFold::resumed);
         s.on(Wire.STATUS, (st, e) -> st);
         s.on(Wire.SNAPSHOT, SessionFold::snapshot);
+        s.on(Wire.STOPPING, SessionFold::stopping);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -333,6 +334,27 @@ public final class SessionFold {
         } catch (IllegalArgumentException x) {
             return st;
         }
+    }
+
+    /** What a strand that was working is told when the session is stopped under it. */
+    public static final String STOPPED = "Stopped: the session was ended mid-turn. Resume carries on from here.";
+
+    /**
+     * The host is ending ({@code Down.Stop}): what was growing stops, an ask waiting lapses, a strand that was working
+     * says it was stopped, and none is working any more.
+     */
+    public static SessionState stopping(SessionState st, Up.Stopping e) {
+        SessionState next = st;
+        for (Strand s : st.strands()) {
+            next = next.withStrand(s.id(), x -> {
+                Strand settled = x.withTranscript(Transcript::settle);
+                if (x.busy()) {
+                    settled = settled.withTranscript(t -> t.append(n -> Turn.note(n, STOPPED, false)));
+                }
+                return settled.withActivity("stopped", false);
+            });
+        }
+        return next;
     }
 
     /** The session as the host has it, all at once: what a window attaching is given in place of the events. */

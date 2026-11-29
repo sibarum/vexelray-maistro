@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.maistro.agent.AgentProcess;
 import dev.vexelray.maistro.agent.AgentSession;
@@ -28,6 +29,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,13 +43,22 @@ import java.util.function.Consumer;
  * <p>What stays here is what is the window's: what a message is sent with (the node it starts from, the branches
  * merged since, a branch's opening), which strand is on screen, and Claude Code's account, which is the machine's
  * rather than a session's (<i>Signing in stays the window's</i>). The host is told whether the account holds messages
- * back whenever that changes.
+ * back whenever that changes, and as each host is attached.
+ *
+ * <h2>The connection (slice 3a)</h2>
+ *
+ * <p>The window opens before it has a host. {@link #open} asks the {@link HostOpener} for one, which answers at once
+ * or later ({@link #opened}); the conduit then connects without waiting, and the window is <i>attached</i> once it
+ * has. A message said meanwhile is held and goes as soon as it is. A host that ends, told to ({@link #stop}) or not,
+ * leaves the conversation <i>paused</i>, and {@link #resumeHost} carries it on in a new host, which is given the
+ * conversation as this window last had it. Each connection is a {@link Link}; only the newest counts, so an old one's
+ * late events or its going away change nothing.
  *
  * <h2>Threads</h2>
  *
  * <p>Commands are called on the GUI thread and return at once: a command is a message put on the conduit. Events are
- * folded on the conduit's receive thread. Nothing is sent to the host from that thread, so the two sides never wait on
- * each other in a circle.
+ * folded on the conduit's receive thread. Nothing waits on the GUI thread: finding or starting a host is the
+ * opener's (a job, for a process), and a conduit's start is not waited for but finished by its own completion.
  */
 final class Client implements AutoCloseable {
 
@@ -56,67 +67,288 @@ final class Client implements AutoCloseable {
     /** How long a request to the host ({@link #sync}) waits for its answer. */
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
+    /** One connection to one host. */
+    private final class Link {
+
+        final long attempt;
+        final String endpoint;
+        final Conduit conduit;
+        final Fold fold;
+        /** The host's peer, once the conduit is up and the host attached; null before. Guarded by the client. */
+        PeerId host;
+        /** Closed, superseded, or the host went: nothing more is sent on it, and its events fold nothing. */
+        volatile boolean gone;
+        /** Counted down once attached, or once it failed to be. */
+        final CountDownLatch settled = new CountDownLatch(1);
+
+        Link(long attempt, String endpoint) {
+            this.attempt = attempt;
+            this.endpoint = endpoint;
+            this.conduit = new DefaultConduit("maistro-window", Endpoint.connecting(endpoint), Wire.registry(),
+                    REQUEST_TIMEOUT);
+            this.fold = new Fold(model, () -> !gone && link == this);
+            fold.hear(new Wire.Hearing() {
+                @Override
+                public <T> void on(MessageType<T> type, Consumer<T> handler) {
+                    conduit.subscribe(type, (message, context) -> handler.accept(message));
+                }
+            });
+            conduit.addPeerListener(new PeerListener() {
+                @Override
+                public void onConnected(PeerId peer) {
+                }
+
+                @Override
+                public void onDisconnected(PeerId peer) {
+                    lost(Link.this);
+                }
+            });
+        }
+
+        void close() {
+            gone = true;
+            settled.countDown();
+            conduit.close();
+        }
+    }
+
     private final Model model;
-    private final Conduit conduit;
-    private final PeerId host;
-    private final Fold fold;
+    private final HostOpener opener;
     private final String claude;
+    private final AtomicLong attempts = new AtomicLong();
     private final AtomicLong checks = new AtomicLong();
     private final AtomicLong signIns = new AtomicLong();
+    /** The newest connection, or null before the first. */
+    private volatile Link link;
+    /** Messages said while no host was attached, in order, to go once one is. Guarded by this. */
+    private final List<Down.Say> held = new ArrayList<>();
+    /** The conversation the next host is to carry on with, as saved JSON; null for none. Guarded by this. */
+    private String resumeWith;
     private volatile boolean closing;
 
-    private Client(Model model, Conduit conduit, PeerId host, Fold fold, String claude) {
+    /**
+     * A client of the hosts {@code opener} gives, folding into {@code model}. Attached to none until {@link #open}.
+     *
+     * @param claude the CLI the account is checked with; empty to find it
+     */
+    Client(Model model, HostOpener opener, String claude) {
         this.model = model;
-        this.conduit = conduit;
-        this.host = host;
-        this.fold = fold;
+        this.opener = opener;
         this.claude = claude;
     }
 
     /**
-     * Attach to the host serving at {@code endpoint}, folding everything it has said so far and everything it says
-     * from now on into {@code model}.
+     * Attach to the host serving at {@code endpoint} and wait until attached: a test's, or a tool's. Resume attaches
+     * to the same address again.
      *
-     * @param claude the CLI the account is checked with; empty to find it
+     * @throws ElektroException if it could not attach within the request timeout
      */
     static Client connect(Model model, String endpoint, String claude) {
-        Conduit conduit = new DefaultConduit("maistro-window", Endpoint.connecting(endpoint), Wire.registry(),
-                REQUEST_TIMEOUT);
-        Fold fold = new Fold(model);
-        fold.hear(new Wire.Hearing() {
-            @Override
-            public <T> void on(MessageType<T> type, Consumer<T> handler) {
-                conduit.subscribe(type, (message, context) -> handler.accept(message));
-            }
-        });
+        Client c = new Client(model, new HostOpener.Fixed(endpoint), claude);
+        c.open(false);
         try {
-            conduit.start().toCompletableFuture().get(5, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            conduit.close();
-            Throwable cause = e.getCause() != null ? e.getCause() : e;
-            throw new ElektroException("could not reach the session host at " + endpoint + ": " + cause.getMessage(),
-                    cause);
+            if (!c.awaitAttached()) {
+                c.close();
+                throw new ElektroException("could not attach to the session host at " + endpoint + ": "
+                        + model.doc().connection().why());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            c.close();
+            throw new ElektroException("interrupted attaching to " + endpoint, e);
         }
-        PeerId host = conduit.peers().stream().findFirst()
-                .orElseThrow(() -> new ElektroException("connected to " + endpoint + " but no host is there"));
-        Client client = new Client(model, conduit, host, fold, claude);
-        conduit.addPeerListener(new PeerListener() {
-            @Override
-            public void onConnected(PeerId peer) {
-            }
-
-            @Override
-            public void onDisconnected(PeerId peer) {
-                client.lost(peer);
-            }
-        });
-        client.down(Wire.ATTACH, new Down.Attach(0));
-        LOG.info("attached to the session host at {}", endpoint);
-        return client;
+        return c;
     }
 
-    private <T> void down(MessageType<T> type, T message) {
-        conduit.action(type).emit(message, host);
+    // ------------------------------------------------------------------ the connection
+
+    /**
+     * Find this window a host and attach to it: one running already that fits, unless {@code fresh}, else a new one.
+     * Returns at once; the window is <i>starting</i> until it is attached or paused.
+     */
+    void open(boolean fresh) {
+        long attempt = attempts.incrementAndGet();
+        model.change(d -> d.withConnection(Doc.Connection.STARTING));
+        opener.open(attempt, fresh).ifPresent(endpoint -> opened(attempt, endpoint, ""));
+    }
+
+    /** Attempt {@code attempt}'s host is at {@code endpoint}, or there is none, for {@code problem}. */
+    void opened(long attempt, String endpoint, String problem) {
+        if (attempt != attempts.get() || closing) {
+            return;
+        }
+        if (!problem.isEmpty()) {
+            pause(problem);
+            return;
+        }
+        Link next;
+        try {
+            next = new Link(attempt, endpoint);
+        } catch (ElektroException e) {
+            pause("The session host's address did not read: " + e.getMessage());
+            return;
+        }
+        Link was = link;
+        link = next;
+        if (was != null) {
+            was.close();
+        }
+        next.conduit.start().whenComplete((ok, failed) -> started(next, failed));
+    }
+
+    /** {@code l}'s conduit is up, or could not come up: attach, and send what waited for it. */
+    private void started(Link l, Throwable failed) {
+        if (l != link || l.gone) {
+            l.close();
+            return;
+        }
+        Optional<PeerId> peer = failed != null ? Optional.empty() : l.conduit.peers().stream().findFirst();
+        if (peer.isEmpty()) {
+            l.gone = true;
+            l.settled.countDown();
+            pause("Could not reach the session host at " + l.endpoint
+                    + (failed != null ? ": " + failed.getMessage() : "."));
+            return;
+        }
+        String resume;
+        List<Down.Say> waiting;
+        synchronized (this) {
+            l.host = peer.get();
+            resume = resumeWith;
+            resumeWith = null;
+            waiting = new ArrayList<>(held);
+            held.clear();
+        }
+        // Resume before attaching, so the snapshot the host answers with is of the conversation carried on.
+        if (resume != null) {
+            emit(l, Wire.RESUME, new Down.Resume(resume));
+        }
+        emit(l, Wire.ATTACH, new Down.Attach(0));
+        emit(l, Wire.ACCOUNT_STATE, new Down.AccountState(model.doc().account().state().holds()));
+        for (Down.Say say : waiting) {
+            emit(l, Wire.SAY, say);
+        }
+        model.change(d -> d.withConnection(Doc.Connection.ATTACHED)
+                .withStatus(resume != null ? "Resumed in a new session host." : d.status()));
+        LOG.info("attached to the session host at {}", l.endpoint);
+        l.settled.countDown();
+    }
+
+    /** {@code l}'s host went. Unless the window let it go, or the host said it was stopping, it died: paused. */
+    private void lost(Link l) {
+        if (closing || l.gone || l != link) {
+            return;
+        }
+        l.gone = true;
+        l.settled.countDown();
+        if (model.doc().connection().isPaused()) {
+            return;
+        }
+        LOG.warn("the session host at {} went without being stopped", l.endpoint);
+        pause("The session host ended unexpectedly. Resume carries on with this conversation in a new one.");
+    }
+
+    private void pause(String why) {
+        LOG.info("paused: {}", why);
+        model.change(d -> d.withConnection(Doc.Connection.paused(why)).withStatus(why));
+    }
+
+    /**
+     * Stop the session host: its agents end, a turn in progress is ended as interrupted, the conversation is saved,
+     * and the host goes. The conversation is then paused. Says why not when there is no host to stop.
+     *
+     * @return whether the host was told
+     */
+    boolean stop() {
+        if (!down(Wire.STOP, new Down.Stop())) {
+            model.say("There is no session host to stop.");
+            return false;
+        }
+        model.say("Stopping the session host…");
+        return true;
+    }
+
+    /**
+     * Carry on with the paused conversation in a new host: it is given the conversation as this window last had it,
+     * and each strand's next message resumes its Claude Code session. Nothing when not paused.
+     *
+     * @return whether a new host was asked for
+     */
+    boolean resumeHost() {
+        Doc d = model.doc();
+        if (!d.connection().isPaused()) {
+            return false;
+        }
+        SessionState s = d.session();
+        synchronized (this) {
+            resumeWith = s.saidAnything() ? ConversationCodec.encode(s.saved(System.currentTimeMillis())) : null;
+        }
+        model.say("Starting a session host…");
+        open(true);
+        return true;
+    }
+
+    /** Whether a host is attached now. */
+    private boolean attached(Link l) {
+        synchronized (this) {
+            return l != null && !l.gone && l.host != null;
+        }
+    }
+
+    /** Send {@code message} to the attached host; false, sending nothing, when none is. */
+    private <T> boolean down(MessageType<T> type, T message) {
+        Link l = link;
+        return attached(l) && emit(l, type, message);
+    }
+
+    private <T> boolean emit(Link l, MessageType<T> type, T message) {
+        try {
+            l.conduit.action(type).emit(message, l.host);
+            return true;
+        } catch (ElektroException e) {
+            LOG.debug("not sent, the host went: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /** Send {@code say}, or hold it until a host is attached; paused, holding it starts one. */
+    private void sayOrHold(Down.Say say) {
+        Link l = link;
+        boolean now;
+        synchronized (this) {
+            now = attached(l);
+            if (!now) {
+                held.add(say);
+            }
+        }
+        if (now && emit(l, Wire.SAY, say)) {
+            return;
+        }
+        if (now) {
+            synchronized (this) {
+                held.add(say);
+            }
+        }
+        if (model.doc().connection().isPaused()) {
+            resumeHost();
+        }
+    }
+
+    /** Wait until attached, or until attaching failed. Blocks: for tests. */
+    boolean awaitAttached() throws InterruptedException {
+        long until = System.nanoTime() + REQUEST_TIMEOUT.toNanos();
+        while (System.nanoTime() < until) {
+            Link l = link;
+            if (l != null) {
+                l.settled.await(Math.max(1, until - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (l == link) {
+                    return attached(l);
+                }
+            } else {
+                Thread.sleep(5);
+            }
+        }
+        return false;
     }
 
     /**
@@ -126,16 +358,21 @@ final class Client implements AutoCloseable {
      * @return whether it got there within the timeout
      */
     boolean sync() throws InterruptedException {
+        if (!awaitAttached()) {
+            return false;
+        }
+        Link l = link;
         long seq;
         try {
-            seq = conduit.action(Wire.SYNC).request(new Down.Sync(), host, Wire.SYNCED)
+            seq = l.conduit.action(Wire.SYNC).request(new Down.Sync(), l.host, Wire.SYNCED)
                     .toCompletableFuture().get(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).seq();
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
             LOG.warn("the session host did not answer a sync", e);
             return false;
         }
-        return fold.awaitFolded(seq, REQUEST_TIMEOUT.toMillis());
+        return l.fold.awaitFolded(seq, REQUEST_TIMEOUT.toMillis());
     }
+
 
     // ------------------------------------------------------------------ talking to the agent, on the GUI thread
 
@@ -168,7 +405,7 @@ final class Client implements AutoCloseable {
             say.set(new Down.Say(s.id(), text, prompt, chips, s.news().size()));
             return d.unanchored();
         });
-        down(Wire.SAY, say.get());
+        sayOrHold(say.get());
     }
 
     /** Stop the turn in progress in the strand on screen. */
@@ -380,22 +617,13 @@ final class Client implements AutoCloseable {
         return false;
     }
 
-    /**
-     * The host went: it ended, or stopped reading. Said on the status line; the paused state, with Resume, is slice
-     * 3's. Not when this client is the one closing.
-     */
-    private void lost(PeerId peer) {
-        if (closing || !peer.equals(host)) {
-            return;
-        }
-        LOG.warn("the session host went away");
-        model.say("The session host has ended. Restart Maistro to start a new one.");
-    }
-
     @Override
     public void close() {
         closing = true;
-        conduit.close();
+        Link l = link;
+        if (l != null) {
+            l.close();
+        }
     }
 
     // ------------------------------------------------------------------ what a message is sent with

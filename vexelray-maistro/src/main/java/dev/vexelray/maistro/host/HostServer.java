@@ -210,6 +210,7 @@ public final class HostServer implements Events, SessionHost {
         conduit.subscribe(Wire.ABANDON, (m, ctx) -> host.abandon(m.strand()));
         conduit.subscribe(Wire.RESTART, (m, ctx) -> host.restart());
         conduit.subscribe(Wire.RESUME, (m, ctx) -> host.resume(m.conversation()));
+        conduit.subscribe(Wire.STOP, (m, ctx) -> stop());
         conduit.addPeerListener(new PeerListener() {
             @Override
             public void onConnected(PeerId peer) {
@@ -225,6 +226,24 @@ public final class HostServer implements Events, SessionHost {
 
     private synchronized long newest() {
         return seq;
+    }
+
+    /** What ends the host once it has been told to stop: its process, or, in the window's process, the server. */
+    private volatile Runnable whenStopped = () -> { };
+
+    /**
+     * What ends this host once a client has told it to stop and every client has heard so: a host in a process of its
+     * own exits ({@link HostProcess}); one in the window's process is closed. Run on a thread of its own, not the one
+     * commands arrive on, since it closes the conduit that thread reads.
+     */
+    public void whenStopped(Runnable end) {
+        this.whenStopped = end;
+    }
+
+    private void stop() {
+        LOG.info("told to stop: ending every agent, saving, and going");
+        host.stop();
+        Thread.ofVirtual().name("maistro-host-stop").start(whenStopped);
     }
 
     /** The session as this host has folded its own events, for a test. */

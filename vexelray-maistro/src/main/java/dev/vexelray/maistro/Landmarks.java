@@ -26,6 +26,8 @@ final class Landmarks {
     static final String TRANSCRIPT = "transcript";
     static final String COMPOSER = "composer";
     static final String SEND = "send";
+    /** In the send button's place while the conversation is paused: carries it on in a new session host. */
+    static final String RESUME_HOST = "host.resume";
     /** Over the composer: {@code from · <label>} while the next message starts from a node, else empty. */
     static final String COMPOSER_FROM = "composer.from";
     /** The ✕ that lets that node go. */
@@ -122,6 +124,8 @@ final class Landmarks {
     static final String STATUS_MODEL = "status.model";
     /** Whether Claude Code is signed in: {@code await status.account signed in}. */
     static final String STATUS_ACCOUNT = "status.account";
+    /** The session host: {@code await status.host running}, {@code await status.host paused}. */
+    static final String STATUS_HOST = "status.host";
 
     private Landmarks() {
     }

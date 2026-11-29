@@ -10,6 +10,7 @@ import sibarum.elektro.queue.message.MessageType;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 
 /**
  * The session host's events, folded into the {@link Model}: one commit per event, in the order the host made them
@@ -37,14 +38,17 @@ final class Fold {
     }
 
     private final Model model;
+    /** Whether this fold's connection is still the one that counts; once not, its events change nothing. */
+    private final BooleanSupplier live;
     private final Object lock = new Object();
     /** The number of the last event folded. Guarded by {@link #lock}. */
     private long folded;
     /** The events that touch the window's own state, by type. Filled in the constructor, read only after. */
     private final Map<MessageType<?>, Extra<?>> extras = new IdentityHashMap<>();
 
-    Fold(Model model) {
+    Fold(Model model, BooleanSupplier live) {
         this.model = model;
+        this.live = live;
         extra(Wire.FAILED, (before, after, e) -> after.withStatus(e.text()));
         // Claude Code lost its sign-in: the account turns to signed out, which shows the sign-in card.
         extra(Wire.SIGN_IN_LOST, (before, after, e) -> after.withAccount(a -> a.lost(e.why())));
@@ -64,6 +68,9 @@ final class Fold {
                 : before.became(after.session(), "Resumed: "
                         + (after.meta().title().isEmpty() ? "(untitled)" : after.meta().title())));
         extra(Wire.STATUS, (before, after, e) -> after.withStatus(e.text()));
+        // The host was told to go: paused, and not taken for a host that died when it goes.
+        extra(Wire.STOPPING, (before, after, e) -> after.withConnection(Doc.Connection.paused("Stopped."))
+                .withStatus("Stopped. Resume carries on with this conversation in a new session host."));
     }
 
     private <T> void extra(MessageType<T> type, Extra<T> extra) {
@@ -121,7 +128,7 @@ final class Fold {
     }
 
     private void commit(Up.Event e, java.util.function.UnaryOperator<Doc> change) {
-        model.change(change);
+        model.change(d -> live.getAsBoolean() ? change.apply(d) : d);
         synchronized (lock) {
             folded = Math.max(folded, e.seq());
             lock.notifyAll();

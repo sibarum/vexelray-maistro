@@ -1,7 +1,8 @@
 # Sessions: a host per conversation, its assets and its data
 
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
-keeping the conversation and sending a snapshot. The rest is not. It sits under [design.md](design.md), whose
+keeping the conversation and sending a snapshot; so is slice 3a, Stop, paused and Resume from the window. The rest is
+not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -272,6 +273,27 @@ require:
    row, Ctrl+N and Resume switching inside it); and a new conversation is named by the host (`Restarted` carries its
    id), so the host and every window file it alike.
 3. **Stop, paused and Resume**, from the window and from the icon, and a host that died found and shown as paused.
+   Split in three, in this order:
+   *3a built 2026-11-28: the connection's life, in the window.* The window opens at once and attaches once it has a
+   host: a process host is found or started by the `OpenSessionHost` job, an in-process one (`--host=local`) at
+   once (`HostOpener`), and the conduit connects without being waited for. `Doc.Connection` is *starting*,
+   *attached* or *paused* with why, on the status line (`status.host`); while paused, Resume takes Send's place. A
+   message said while starting or paused is held, and goes once a host is attached; said while paused, it starts
+   one. Stop (Ctrl+Shift+Q, `Down.Stop`) ends every agent, and the host says `Up.Stopping` before it saves and
+   goes, which settles every turn in progress as interrupted and lapses every ask; a host that goes without saying
+   so died, and the window says that instead. Resume starts a new host and gives it the conversation as the
+   window last had it (`Down.Resume`, sent before attaching, so the snapshot is of the conversation carried on);
+   each strand resumes its Claude Code session. Each connection is a `Link` in the `Client`, and only the newest
+   one's events fold. What it settled that this page did not: Resume carries on from the window's own copy, not
+   from the saved file, so a host that died mid-turn loses nothing the window had folded; and a host that cannot be
+   started leaves the conversation paused with the reason, rather than falling back into the window's process.
+   *3b, not built: one host per conversation*, each a folder `~/.maistro/sessions/<conversation id>/` with its
+   `conversation.json`; Ctrl+N starting a new host and leaving the old one running; Ctrl+O listing every
+   conversation with its state and attaching to it or starting a host on it; today's `conversations/*.json` moved
+   into folders once; `Down.Restart` and `Down.Resume` within a host retired.
+   *3c, not built: the icon*, Maistro's own `Shell_NotifyIcon` through the foreign function API in
+   `vexelray-maistro-windows` (the framework's tray needs a window), with Open in Maistro (3b) and Stop, and a
+   framework-notes entry.
 4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.

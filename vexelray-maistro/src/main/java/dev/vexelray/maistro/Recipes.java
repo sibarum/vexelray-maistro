@@ -9,13 +9,8 @@ import dev.vexelray.gui.core.app.AppHome;
 import dev.vexelray.gui.core.app.Settings;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.widget.TitleBar;
-import dev.vexelray.maistro.host.HostServer;
-import dev.vexelray.maistro.host.SessionHost;
 import dev.vexelray.maistro.host.Launch;
-import dev.vexelray.maistro.host.RemoteHost;
 import dev.vexelray.maistro.host.Tools;
-import java.io.IOException;
-import sibarum.probe.Log;
 import sibarum.atchung.Sender;
 
 
@@ -51,8 +46,6 @@ import sibarum.atchung.Sender;
  */
 @Configuration
 final class Recipes {
-
-    private static final Log LOG = Log.of("vexelray-maistro.host");
 
     /**
      * The look, and the smallest window this UI is still coherent in. Built from nothing the framework makes, so it
@@ -96,17 +89,16 @@ final class Recipes {
     }
 
     /**
-     * The session host: the agents, a Claude Code process for each strand, with the tools they reach, and the events
-     * they make (docs/sessions.md). It knows nothing of the window; the {@link Client} attaches to it over an elektro-Q
-     * conduit, and everything between them is a message.
+     * Where the window gets its session host (docs/sessions.md): the agents, a Claude Code process for each strand,
+     * with the tools they reach, and the events they make. The host knows nothing of the window; the {@link Client}
+     * attaches to it over an elektro-Q conduit, and everything between them is a message.
      *
-     * <p>By default ({@code --host=process}) it is a process of its own, which goes on when the window closes: the
-     * newest one running under {@code ~/.maistro/sessions} is attached to, or a new one is started detached and
-     * waited for ({@link RemoteHost}), before the window opens. If none can be started, the host runs in this process
-     * instead, the status line says so, and it ends with the window. {@code --host=local} asks for that outright:
-     * on the in-VM transport, under a name of its own so two trees built in one test run never meet, starting no
-     * process until a message is sent and the account lets it go, so a tree built headless for a test never launches
-     * one.
+     * <p>By default ({@code --host=process}) a host is a process of its own, which goes on when the window closes: the
+     * newest one running under {@code ~/.maistro/sessions} with this launch is attached to, or a new one is started
+     * detached, by the {@link OpenSessionHost} job, so the window opens without waiting for it. {@code --host=local}
+     * runs it in this process instead, on the in-VM transport, under a name of its own so two trees built in one test
+     * run never meet; it starts no process until a message is sent and the account lets it go, so a tree built
+     * headless for a test never launches one. A misspelt {@code --host} is refused at startup.
      *
      * <p>Each launch option is a setting, so {@code --claude=C:/path/claude.exe}, {@code --model=opus} or
      * {@code --permissionMode=acceptEdits} on the command line changes it for one run. An empty {@code claude}
@@ -114,27 +106,22 @@ final class Recipes {
      * options it was started with.
      */
     @Provides
-    SessionHost host(Model model,
-                     @Setting(value = "host", def = PROCESS) String where,
+    HostOpener hosts(@Setting(value = "host", def = PROCESS) String where,
                      @Setting(value = "claude", def = "") String claude,
                      @Setting(value = "model", def = "") String agentModel,
                      @Setting(value = "permissionMode", def = "default") String permissionMode,
-                     @Setting(value = "cwd", def = "") String cwd) {
+                     @Setting(value = "cwd", def = "") String cwd,
+                     Sender<Work.OpenHost> opens) {
         Launch launch = new Launch(claude, agentModel, permissionMode, cwd);
+        AppHome home = AppHome.of(Maistro.APP);
         if (where.equals(PROCESS)) {
-            try {
-                return RemoteHost.attachOrStart(AppHome.of(Maistro.APP).file("sessions"), launch);
-            } catch (IOException | RuntimeException e) {
-                LOG.error("no session host process: " + e.getMessage() + "; running the host in this process", e);
-                model.say("The session host could not start on its own, so it runs inside this window and ends "
-                        + "with it. See the log.");
-            }
-        } else if (!where.equals(LOCAL)) {
+            return new HostOpener.Processes(opens, home.file("sessions"), launch);
+        }
+        if (!where.equals(LOCAL)) {
             throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);
         }
-        return HostServer.start("maistro-session-" + java.util.UUID.randomUUID(), launch,
-                Tools.standard(Maistro.APP, cwd, AppHome.of(Maistro.APP).file("mcp.json")),
-                AppHome.of(Maistro.APP).file("conversations"));
+        return new HostOpener.InProcess(launch, () -> Tools.standard(Maistro.APP, cwd, home.file("mcp.json")),
+                home.file("conversations"));
     }
 
     /** {@code --host=process}: the session host is a process of its own. */
@@ -144,12 +131,13 @@ final class Recipes {
     static final String LOCAL = "local";
 
     /**
-     * The window's side of the session: attached to the host, it sends the human's commands and folds the host's
-     * events into the model, and it checks Claude Code's account, which is the machine's rather than a session's.
+     * The window's side of the session: it attaches to a host from {@code hosts} once the window is open
+     * ({@link Screen}), sends the human's commands and folds the host's events into the model, and it checks Claude
+     * Code's account, which is the machine's rather than a session's.
      */
     @Provides
-    Client client(Model model, SessionHost host, @Setting(value = "claude", def = "") String claude) {
-        return Client.connect(model, host.endpoint(), claude);
+    Client client(Model model, HostOpener hosts, @Setting(value = "claude", def = "") String claude) {
+        return new Client(model, hosts, claude);
     }
 
     /**

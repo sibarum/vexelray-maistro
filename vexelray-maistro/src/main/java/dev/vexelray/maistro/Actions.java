@@ -42,6 +42,7 @@ final class Actions {
         ui.context().onBranch(this::branch);
         ui.conversation().onCheckAccount(this::checkAccount);
         ui.conversation().onSignIn(this::signIn, this::cancelSignIn);
+        ui.conversation().onResumeHost(this::resumeHost);
     }
 
     /** Ask Claude Code whether it is signed in. At startup, and on Check again; the answer is {@link CheckAccount}'s. */
@@ -72,6 +73,20 @@ final class Actions {
     void merge(String id) {
         if (!client.merge(id)) {
             ui.alert();
+        }
+    }
+
+    /** Stop the session host: its agents end, and the conversation is paused until Resume. */
+    void stopHost() {
+        if (!client.stop()) {
+            ui.alert();
+        }
+    }
+
+    /** Carry on with the paused conversation in a new session host, and put the keyboard back in the composer. */
+    void resumeHost() {
+        if (client.resumeHost()) {
+            ui.conversation().focusComposer();
         }
     }
 

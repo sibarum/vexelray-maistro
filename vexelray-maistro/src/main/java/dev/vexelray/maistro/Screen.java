@@ -18,10 +18,11 @@ import sibarum.tactroller.api.Modifier;
  *   <li><b>{@link Intent}</b>: a chord asks for something; the command says what.</li>
  *   <li><b>{@link Work}'s replies</b>: a job finished (the saved conversations listed or one read, the sign-in checked),
  *       and the part that asked acts on it here, on the GUI thread.</li>
- *   <li><b>{@link WindowOpened}</b> for the main window: bring back last time's panes, ask Claude Code whether it is
- *       signed in, and put the keyboard in the composer. Until 0.2 this was a recipe that took the {@code Shell} so as
- *       to be built last, which the processor now refuses. It waits for the window because a tree built headless for
- *       a test ({@code UiTest}) must do none of it: restoring writes settings, and the sign-in check runs a process.
+ *   <li><b>{@link WindowOpened}</b> for the main window: bring back last time's panes, find or start its session host,
+ *       ask Claude Code whether it is signed in, and put the keyboard in the composer. Until 0.2 this was a recipe
+ *       that took the {@code Shell} so as to be built last, which the processor now refuses. It waits for the window
+ *       because a tree built headless for a test ({@code UiTest}) must do none of it: restoring writes settings, a
+ *       host may be a process to start, and the sign-in check runs a process; a test attaches its own.
  *       No window opens there, so the framework never says {@code WindowOpened}.</li>
  * </ul>
  */
@@ -70,6 +71,8 @@ final class Screen {
                 Shortcut.of(Key.O, Modifier.CONTROL));
         command(keys, intents, "conversation.branch", "Branch from the focused node", Intent.Command.BRANCH,
                 Shortcut.of(Key.B, Modifier.CONTROL));
+        command(keys, intents, "session.stop", "Stop the session host (Resume carries on)", Intent.Command.STOP_HOST,
+                Shortcut.of(Key.Q, Modifier.CONTROL, Modifier.SHIFT));
         command(keys, intents, "view.zoom-in", "Zoom in", Intent.Command.ZOOM_IN,
                 Shortcut.of(Key.EQUAL, Modifier.CONTROL), Shortcut.of(Key.NUMPAD_ADD, Modifier.CONTROL));
         command(keys, intents, "view.zoom-out", "Zoom out", Intent.Command.ZOOM_OUT,
@@ -121,11 +124,17 @@ final class Screen {
     }
 
     @Subscribe
+    public void hostOpened(Work.HostOpened opened) {
+        client.opened(opened.attempt(), opened.endpoint(), opened.problem());
+    }
+
+    @Subscribe
     public void opened(WindowOpened opened) {
         if (!opened.main()) {
             return;
         }
         session.restore();
+        client.open(false);
         actions.checkAccount();
         ui.conversation().focusComposer();
     }

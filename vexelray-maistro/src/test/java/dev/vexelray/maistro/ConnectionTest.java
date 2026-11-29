@@ -1,0 +1,175 @@
+package dev.vexelray.maistro;
+
+import dev.vexelray.maistro.agent.AgentEvent;
+import dev.vexelray.maistro.agent.Json;
+import dev.vexelray.maistro.chat.Turn;
+import dev.vexelray.maistro.host.Host;
+import dev.vexelray.maistro.host.HostServer;
+import dev.vexelray.maistro.host.Launch;
+import dev.vexelray.maistro.session.SessionFold;
+import dev.vexelray.maistro.tools.McpServer;
+import dev.vexelray.maistro.tools.Toolset;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The window's connection to its session host (docs/sessions.md, slice 3a): starting, attached and paused; messages
+ * held until a host is attached; Stop; a host that dies; and Resume carrying the conversation on in a new host. Hosts
+ * are in this process ({@link HostOpener.InProcess}), and the account is never checked, so no agent process starts:
+ * what an agent says is fed to the host's lane by hand.
+ */
+class ConnectionTest {
+
+    @TempDir
+    Path home;
+
+    private HostOpener.InProcess hosts;
+    private Model model;
+    private Client client;
+
+    @BeforeEach
+    void setUp() {
+        hosts = new HostOpener.InProcess(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""),
+                () -> new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json")),
+                home.resolve("conversations"));
+        model = new Model();
+        client = new Client(model, hosts, "");
+    }
+
+    @AfterEach
+    void tearDown() {
+        client.close();
+        hosts.close();
+    }
+
+    private Host host() {
+        return hosts.current().host();
+    }
+
+    private void feed(AgentEvent e) throws InterruptedException {
+        host().lane(Host.MAIN).onEvent(e);
+        assertTrue(client.sync());
+    }
+
+    /** Wait until the model says {@code what}. */
+    private void await(Predicate<Doc> what, String why) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!what.test(model.doc()) && System.nanoTime() < until) {
+            Thread.sleep(5);
+        }
+        assertTrue(what.test(model.doc()), why + "; the window has: " + model.doc().connection());
+    }
+
+    private List<String> transcript() {
+        return model.doc().strand(Doc.MAIN).orElseThrow().transcript().turns().stream().map(Turn::text).toList();
+    }
+
+    private void attached() throws InterruptedException {
+        client.open(false);
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals(Doc.Connection.State.ATTACHED, model.doc().connection().state());
+    }
+
+    @Test
+    void theWindowStartsStartingAndIsAttachedOnceItHasAHost() throws Exception {
+        assertEquals(Doc.Connection.State.STARTING, model.doc().connection().state());
+        attached();
+        assertEquals("host: running", model.doc().connection().says());
+    }
+
+    @Test
+    void aMessageSaidBeforeTheHostIsAttachedWaitsAndThenGoes() throws Exception {
+        // An opener whose answer comes later, as a process host's does from its job.
+        HostServer[] later = new HostServer[1];
+        HostOpener slow = (attempt, fresh) -> Optional.empty();
+        try (Client c = new Client(model, slow, "")) {
+            c.open(false);
+            c.send("early");
+            assertTrue(transcript().isEmpty(), "nothing to say it to yet");
+            later[0] = HostServer.start("connection-test-late", new Launch("", "", "", ""),
+                    new Toolset(List.of(), home.resolve("late-mcp.json")), (Path) null);
+            c.opened(1, later[0].endpoint(), "");
+            assertTrue(c.sync());
+            assertEquals(List.of("early"), transcript(), "it went once a host was attached");
+        } finally {
+            if (later[0] != null) {
+                later[0].close();
+            }
+        }
+    }
+
+    @Test
+    void stoppingEndsATurnInProgressPausesAndResumeCarriesOnInANewHost() throws Exception {
+        attached();
+        client.send("clean up");
+        assertTrue(client.sync());
+        feed(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), ""));
+        feed(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), "tu1",
+                Json.parse("{}")));
+        assertTrue(model.doc().busy());
+        HostServer first = hosts.current();
+        String id = model.doc().meta().id();
+
+        assertTrue(client.stop());
+        await(d -> d.connection().isPaused(), "stopped, it is paused");
+        assertEquals("Stopped.", model.doc().connection().why(), "told to stop, not taken for a host that died");
+        assertFalse(model.doc().busy(), "the turn in progress ended");
+        assertEquals(Turn.Ask.LAPSED, model.doc().transcript().turns().get(1).ask(), "the ask waiting lapsed");
+        assertEquals(SessionFold.STOPPED, model.doc().transcript().last().text());
+
+        assertTrue(client.resumeHost());
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertNotSame(first, hosts.current(), "a new host");
+        assertEquals(id, model.doc().meta().id(), "carrying on the same conversation");
+        assertEquals(id, hosts.current().state().meta().id(), "and the new host has it too");
+        assertEquals("clean up", transcript().getFirst());
+        assertEquals(Doc.Connection.State.ATTACHED, model.doc().connection().state());
+    }
+
+    @Test
+    void aHostThatGoesWithoutBeingStoppedLeavesTheConversationPausedSayingSo() throws Exception {
+        attached();
+        client.send("hello");
+        assertTrue(client.sync());
+        hosts.current().close();
+        await(d -> d.connection().isPaused(), "the host went");
+        assertTrue(model.doc().connection().why().contains("ended unexpectedly"), model.doc().connection().why());
+        assertEquals(List.of("hello"), transcript(), "what was folded stays");
+    }
+
+    @Test
+    void aMessageSaidWhilePausedStartsAHostAndGoesThere() throws Exception {
+        attached();
+        client.send("one");
+        assertTrue(client.sync());
+        assertTrue(client.stop());
+        await(d -> d.connection().isPaused(), "stopped");
+
+        client.send("two");
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals("one", transcript().getFirst());
+        assertEquals("two", transcript().getLast(), "said while paused, it went to the new host");
+    }
+
+    @Test
+    void stopWithNoHostSaysSo() {
+        assertFalse(client.stop());
+        assertEquals("There is no session host to stop.", model.doc().status());
+    }
+}

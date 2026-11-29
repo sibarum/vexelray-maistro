@@ -8,7 +8,6 @@ import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.host.Host;
-import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Lane;
 import dev.vexelray.maistro.map.Edge;
 import dev.vexelray.maistro.map.MapGraph;
@@ -49,6 +48,7 @@ class UiTest {
         System.setProperty("maistro.home", home.toString());
         wiring = new MaistroAppWiring();
         shell = VexelApplication.tree(wiring, new String[] {"--host=local"});
+        wiring.client().open(false);
     }
 
     @AfterEach
@@ -58,7 +58,7 @@ class UiTest {
     }
 
     private Host host() {
-        return ((HostServer) wiring.host()).host();
+        return ((HostOpener.InProcess) wiring.hosts()).current().host();
     }
 
     /** Wait until everything the host made of what came before is folded into the model. */

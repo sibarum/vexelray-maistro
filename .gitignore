@@ -6,3 +6,5 @@ capture*.png
 *.iml
 .vscode/
 .claude/
+# ottermate start keeps its session log beside the project it ran
+.ottermate/

@@ -4,6 +4,7 @@ import dev.vexelray.maistro.agent.AuthLogin;
 import dev.vexelray.maistro.archive.Summary;
 import sibarum.atchung.Topic;
 
+import dev.vexelray.maistro.host.Launch;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -87,6 +88,20 @@ final class Work {
         static final Topic<SignInEnded> TOPIC = Topic.edge(SignInEnded.class);
     }
 
+
+    /**
+     * Find a session host for this window, or start one ({@link OpenSessionHost}): the newest running under {@code sessions}
+     * with this launch, or, {@code fresh}, always a new one. The {@code attempt}th time of asking: only the newest
+     * attempt's answer counts.
+     */
+    record OpenHost(long attempt, Path sessions, Launch launch, boolean fresh) {
+        static final Topic<OpenHost> TOPIC = Topic.edge(OpenHost.class);
+    }
+
+    /** Attempt {@code attempt}'s host listens at {@code endpoint}; or none could be found or started, for {@code problem}. */
+    record HostOpened(long attempt, String endpoint, String problem) {
+        static final Topic<HostOpened> TOPIC = Topic.edge(HostOpened.class);
+    }
 
     /** Write the settings store to disk: what is remembered between runs changed in memory. */
     record SaveSettings() {

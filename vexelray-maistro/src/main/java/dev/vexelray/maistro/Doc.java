@@ -43,10 +43,11 @@ import java.util.function.UnaryOperator;
  *                only when the human picked it. One whose node has gone is let go.
  * @param status  the last thing the status line was told
  * @param library the list of saved conversations, when it is open
- * @param account whether Claude Code is signed in
+ * @param account    whether Claude Code is signed in
+ * @param connection whether this window is attached to a session host
  */
 record Doc(SessionState session, String showing, Panes panes, String anchor, String status, Library library,
-           Account account) {
+           Account account, Connection connection) {
 
     /** The main strand's id. */
     static final String MAIN = SessionState.MAIN;
@@ -57,7 +58,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
 
     static Doc initial() {
         return new Doc(SessionState.startingAt(System.currentTimeMillis()), MAIN, Panes.ALL, "", "",
-                Library.CLOSED, Account.CHECKING);
+                Library.CLOSED, Account.CHECKING, Connection.STARTING);
     }
 
     // ---- the session -------------------------------------------------------------------------------------------
@@ -130,7 +131,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
     Doc withSession(UnaryOperator<SessionState> change) {
         SessionState next = change.apply(session);
         return new Doc(next, next.strand(showing).isPresent() ? showing : MAIN, panes, anchor, status, library,
-                account);
+                account, connection);
     }
 
     /**
@@ -138,7 +139,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
      * closed, and {@code says} on the status line; the panes and the account as they are.
      */
     Doc became(SessionState next, String says) {
-        return new Doc(next, MAIN, panes, "", says, Library.CLOSED, account);
+        return new Doc(next, MAIN, panes, "", says, Library.CLOSED, account, connection);
     }
 
     /** Change strand {@code id}; unchanged if it has gone (an event from a branch abandoned meanwhile). */
@@ -156,35 +157,39 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
 
     /** Put strand {@code id} on screen; unchanged if there is no such strand. */
     Doc showing(String id) {
-        return strand(id).isPresent() ? new Doc(session, id, panes, anchor, status, library, account) : this;
+        return strand(id).isPresent() ? new Doc(session, id, panes, anchor, status, library, account, connection) : this;
     }
 
     /** The human picked a node of the map: focus it, and start the next message from it. Unchanged if it is not there. */
     Doc picked(String id) {
         return session.map().graph().contains(id)
-                ? new Doc(session.withMap(m -> m.focused(id)), showing, panes, id, status, library, account)
+                ? new Doc(session.withMap(m -> m.focused(id)), showing, panes, id, status, library, account, connection)
                 : this;
     }
 
     /** The next message starts from nowhere in particular. */
     Doc unanchored() {
-        return new Doc(session, showing, panes, "", status, library, account);
+        return new Doc(session, showing, panes, "", status, library, account, connection);
     }
 
     Doc withAccount(UnaryOperator<Account> change) {
-        return new Doc(session, showing, panes, anchor, status, library, change.apply(account));
+        return new Doc(session, showing, panes, anchor, status, library, change.apply(account), connection);
     }
 
     Doc withLibrary(UnaryOperator<Library> change) {
-        return new Doc(session, showing, panes, anchor, status, change.apply(library), account);
+        return new Doc(session, showing, panes, anchor, status, change.apply(library), account, connection);
     }
 
     Doc withPanes(Panes value) {
-        return new Doc(session, showing, value, anchor, status, library, account);
+        return new Doc(session, showing, value, anchor, status, library, account, connection);
     }
 
     Doc withStatus(String value) {
-        return new Doc(session, showing, panes, anchor, value, library, account);
+        return new Doc(session, showing, panes, anchor, value, library, account, connection);
+    }
+
+    Doc withConnection(Connection value) {
+        return new Doc(session, showing, panes, anchor, status, library, account, value);
     }
 
     /** Which of the three panes are on show. Each toggles on its own; the map takes whatever room is left. */
@@ -349,4 +354,51 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
         }
     }
 
+
+    /**
+     * Whether this window is attached to a session host (docs/sessions.md, <i>Paused and Resume</i>), and if it is
+     * paused, why. The status line says it; while paused, Resume takes Send's place.
+     *
+     * @param state what is known
+     * @param why   why it is paused (stopped, the host went, none could start); empty otherwise
+     */
+    record Connection(State state, String why) {
+
+        static final Connection STARTING = new Connection(State.STARTING, "");
+        static final Connection ATTACHED = new Connection(State.ATTACHED, "");
+
+        /** Paused, for {@code why}. */
+        static Connection paused(String why) {
+            return new Connection(State.PAUSED, why);
+        }
+
+        boolean isPaused() {
+            return state == State.PAUSED;
+        }
+
+        boolean isAttached() {
+            return state == State.ATTACHED;
+        }
+
+        /** What the status line says. */
+        String says() {
+            return state.says;
+        }
+
+        /** With what follows from it on the constant: what the status line says. */
+        enum State {
+            /** A host is being found or started, or attached to. Messages said meanwhile wait. */
+            STARTING("host: starting"),
+            /** A host is running and this window hears it. */
+            ATTACHED("host: running"),
+            /** No host: it was stopped, it went, or none could start. Resume starts one on the conversation. */
+            PAUSED("host: paused");
+
+            private final String says;
+
+            State(String says) {
+                this.says = says;
+            }
+        }
+    }
 }

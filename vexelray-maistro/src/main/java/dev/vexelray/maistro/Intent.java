@@ -63,6 +63,12 @@ record Intent(Command command) {
                 s.actions().branch();
             }
         },
+        STOP_HOST {
+            @Override
+            void on(Screen s) {
+                s.actions().stopHost();
+            }
+        },
         ZOOM_IN {
             @Override
             void on(Screen s) {

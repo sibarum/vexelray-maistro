@@ -36,6 +36,7 @@ public final class Wire {
     public static final MessageType<Down.Restart> RESTART =
             MessageType.of(Down_RestartIntrabuf.CODEC, Down.Restart.class);
     public static final MessageType<Down.Resume> RESUME = MessageType.of(Down_ResumeIntrabuf.CODEC, Down.Resume.class);
+    public static final MessageType<Down.Stop> STOP = MessageType.of(Down_StopIntrabuf.CODEC, Down.Stop.class);
 
     // ---- up
 
@@ -77,14 +78,16 @@ public final class Wire {
     public static final MessageType<Up.Status> STATUS = MessageType.of(Up_StatusIntrabuf.CODEC, Up.Status.class);
     public static final MessageType<Up.Snapshot> SNAPSHOT =
             MessageType.of(Up_SnapshotIntrabuf.CODEC, Up.Snapshot.class);
+    public static final MessageType<Up.Stopping> STOPPING =
+            MessageType.of(Up_StoppingIntrabuf.CODEC, Up.Stopping.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
-            RESTART, RESUME,
+            RESTART, RESUME, STOP,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
-            ABANDONED, RESTARTED, RESUMED, STATUS, SNAPSHOT);
+            ABANDONED, RESTARTED, RESUMED, STATUS, SNAPSHOT, STOPPING);
 
     /** A registry holding every session message type. */
     public static MessageRegistry registry() {

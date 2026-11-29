@@ -62,6 +62,8 @@ class WireTest {
         roundTrips(Wire.ABANDONED, new Up.Abandoned(18, "b1"));
         roundTrips(Wire.RESTARTED, new Up.Restarted(19, "", "20261128-120000-ab12", 1764331200000L));
         roundTrips(Wire.SNAPSHOT, new Up.Snapshot(20, "", "{\"format\":1}"));
+        roundTrips(Wire.STOPPING, new Up.Stopping(21, ""));
+        roundTrips(Wire.STOP, new Down.Stop());
         roundTrips(Wire.RESUMED, new Up.Resumed(20, "", "{}"));
         roundTrips(Wire.STATUS, new Up.Status(21, "", "Interrupted"));
     }
@@ -73,7 +75,7 @@ class WireTest {
             assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
             assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
         }
-        assertEquals(35, ids.size(), "13 down and 22 up");
+        assertEquals(37, ids.size(), "14 down and 23 up");
         Wire.registry();
     }
 }

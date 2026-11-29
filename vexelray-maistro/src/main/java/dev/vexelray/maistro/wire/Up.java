@@ -193,4 +193,13 @@ public final class Up {
     public record Snapshot(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String state)
             implements Event {
     }
+
+    /**
+     * The host is ending because it was told to ({@code Down.Stop}): every turn still in progress ends, interrupted,
+     * and every ask waiting lapses. The last event a client hears from it; a client that hears the host go without it
+     * knows the host died.
+     */
+    @IntrabufMessage(name = "maistro.Stopping", id = 2122, compat = Compat.BACKWARD)
+    public record Stopping(long seq, @Field(nonNull = true) String strand) implements Event {
+    }
 }
