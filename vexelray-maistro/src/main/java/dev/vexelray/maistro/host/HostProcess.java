@@ -2,6 +2,7 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.gui.core.app.AppHome;
 import dev.vexelray.maistro.spi.Detacher;
+import dev.vexelray.maistro.spi.Tray;
 import dev.vexelray.maistro.tools.Toolset;
 import sibarum.probe.Log;
 import sibarum.probe.Logging;
@@ -70,9 +71,10 @@ public final class HostProcess {
      * If {@code args} make this process a session host or its hop, be that, and return true once it is over; return
      * false at once otherwise, and the window starts as usual. Called first in {@code main}.
      *
-     * @param app the application's name, which names its home and its log
+     * @param app          the application's name, which names its home and its log
+     * @param iconResource the application's icon on the class path ({@code .ico}), which the host's icon shows
      */
-    public static boolean run(String app, String[] args) {
+    public static boolean run(String app, String iconResource, String[] args) {
         Map<String, String> opts = options(args);
         String dir = opts.get(SESSION_HOST);
         if (dir == null) {
@@ -81,7 +83,7 @@ public final class HostProcess {
         if (opts.containsKey(HOP)) {
             hop(args);
         } else {
-            serve(app, Path.of(dir).toAbsolutePath().normalize(), opts);
+            serve(app, iconResource, Path.of(dir).toAbsolutePath().normalize(), opts);
         }
         return true;
     }
@@ -144,7 +146,7 @@ public final class HostProcess {
         return Map.of("log.dir", AppHome.of(app).file("logs").toString());
     }
 
-    private static void serve(String app, Path dir, Map<String, String> opts) {
+    private static void serve(String app, String iconResource, Path dir, Map<String, String> opts) {
         Logging.configure(app + "-host", null, logFolder(app));
         Launch launch = new Launch(opts.get("claude"), opts.get("model"), opts.get("permissionMode"),
                 opts.get("cwd"));
@@ -177,9 +179,11 @@ public final class HostProcess {
             System.exit(1);
             return;
         }
+        Tray.Icon icon = showIcon(dir, iconResource, launch, server);
         AtomicBoolean closed = new AtomicBoolean();
         Runnable end = () -> {
             if (closed.compareAndSet(false, true)) {
+                icon.close();
                 discovery.close();
                 server.close();
                 Logging.flush();
@@ -187,7 +191,7 @@ public final class HostProcess {
         };
         Runtime.getRuntime().addShutdownHook(new Thread(end, "maistro-host-end"));
         server.whenStopped(() -> {
-            LOG.info("stopped by a client: the session host ends");
+            LOG.info("stopped, from a window or the icon: the session host ends");
             end.run();
             System.exit(0);
         });
@@ -206,5 +210,96 @@ public final class HostProcess {
         LOG.info("no window attached and nothing working for {}: the session host ends", idle);
         end.run();
         System.exit(0);
+    }
+
+    // ------------------------------------------------------------------ the icon (slice 3c)
+
+    /** The menu's first item: a window on this conversation; also what double-clicking the icon does. */
+    static final String OPEN = "Open in Maistro";
+
+    /** The menu's second item: end the host, as Ctrl+Shift+Q in a window does. */
+    static final String STOP = "Stop";
+
+    /**
+     * What names a host's icon to the operating system, and its hidden window ({@code FindWindowW}): unique to the
+     * conversation, so a check can find the icon of the host it started.
+     */
+    public static String iconName(String conversation) {
+        return "maistro-session " + conversation;
+    }
+
+    /** What the icon says when the pointer rests on it. */
+    static String tooltip(String title) {
+        return "Maistro · " + (title.isBlank() ? "a new conversation" : title);
+    }
+
+    /**
+     * The arguments that start a window on {@code conversation} with {@code launch}: what Open in Maistro starts this
+     * program with.
+     */
+    static List<String> windowArguments(String conversation, Launch launch) {
+        return List.of("--open=" + conversation, "--claude=" + launch.claude(), "--model=" + launch.model(),
+                "--permissionMode=" + launch.permissionMode(), "--cwd=" + launch.cwd());
+    }
+
+    /**
+     * Show this host's icon in the notification area (docs/sessions.md, <i>The icon</i>): the conversation's title on
+     * it, Open in Maistro and Stop in its menu. Where there is no icon, the host runs on without one and says so.
+     */
+    private static Tray.Icon showIcon(Path dir, String iconResource, Launch launch, HostServer server) {
+        String conversation = dir.getFileName().toString();
+        Tray.Icon icon;
+        try {
+            List<Tray.Item> menu = List.of(
+                    new Tray.Item(OPEN, () -> openWindow(conversation, launch)),
+                    new Tray.Item(STOP, server::stop));
+            icon = Tray.current().show(iconName(conversation), iconFile(dir, iconResource),
+                    tooltip(server.state().meta().title()), menu);
+        } catch (RuntimeException e) {
+            LOG.warn("no notification-area icon: " + e.getMessage());
+            return Tray.none(e.getMessage());
+        }
+        if (!icon.note().isEmpty()) {
+            LOG.info("the session host's icon: {}", icon.note());
+        } else {
+            LOG.info("the session host's icon is in the notification area");
+        }
+        server.onTitle(title -> icon.tooltip(tooltip(title)));
+        return icon;
+    }
+
+    /** The application's icon, written into the session folder for the notification area to load; null if it is not. */
+    private static Path iconFile(Path dir, String iconResource) {
+        Path file = dir.resolve("icon.ico");
+        try (java.io.InputStream in = HostProcess.class.getResourceAsStream(iconResource)) {
+            if (in == null) {
+                LOG.warn("the icon {} is not on the class path; the host's icon shows Windows' own", iconResource);
+                return null;
+            }
+            java.nio.file.Files.copy(in, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return file;
+        } catch (IOException e) {
+            LOG.warn("could not write the host's icon to " + file + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Open in Maistro: start a window on this conversation, as this program with {@link #windowArguments}. A window
+     * already running is not told: a second one opens (docs/TODO.md).
+     */
+    private static void openWindow(String conversation, Launch launch) {
+        try {
+            List<String> command = new ArrayList<>(HostCommand.current());
+            command.addAll(windowArguments(conversation, launch));
+            Process p = new ProcessBuilder(command)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            p.getOutputStream().close();
+            LOG.info("opened a window on {} from the icon: pid {}", conversation, p.pid());
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("could not open a window on " + conversation + " from the icon: " + e.getMessage());
+        }
     }
 }

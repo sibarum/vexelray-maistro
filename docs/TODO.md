@@ -14,9 +14,12 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
       lock file, and publishing one would offer windows in other processes an address they cannot dial.
 - [ ] A long agent activity in the status line runs into the message beside it
       (`agent: waiting for you: Bash Opening the conversation…`): the slot has a minimum width and no gap.
-- [ ] Sessions, slice 3c: the host's icon in the notification area, with Open in Maistro and Stop. The framework's
-      tray needs a window, so this is Maistro's own, and a framework-notes entry.
-- [ ] Stop has a chord (Ctrl+Shift+Q) and no button; the window's design canvas places one, or the icon will.
+- [ ] Open in Maistro, from a host's icon, opens a second window when one is running: nothing tells a running window
+      to switch to a conversation. Slice 4's notice, landing on an ask, needs the same channel.
+- [ ] A host's icon on Linux (a StatusNotifierItem over D-Bus) and macOS (an NSStatusItem): `LinuxTray` and
+      `MacosTray` show nothing yet. And see the Windows icon from the native image, whose metadata is written and
+      unrun.
+- [ ] Stop has a chord (Ctrl+Shift+Q) and the icon's menu, and no button in the window; the design canvas places one.
 - [ ] See a session host started from the native image, and on Linux. Only the JVM run on Windows has been seen;
       `LinuxDetacher` and `MacosDetacher` are untested, and macOS has no `setsid`, so a terminal's hang-up reaches
       its host.

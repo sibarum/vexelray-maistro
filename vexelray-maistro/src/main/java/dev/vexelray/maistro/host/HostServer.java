@@ -39,6 +39,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
@@ -268,10 +269,30 @@ public final class HostServer implements Events, SessionHost {
         this.whenStopped = end;
     }
 
-    private void stop() {
+    /**
+     * End this host as a client's {@code Down.Stop} does: every agent ends, the clients hear {@link Up.Stopping}, and
+     * then {@link #whenStopped} runs on a thread of its own. Also what the host's icon's Stop does.
+     */
+    public void stop() {
         LOG.info("told to stop: ending every agent, saving, and going");
         host.stop();
         Thread.ofVirtual().name("maistro-host-stop").start(whenStopped);
+    }
+
+    /** Told the conversation's title each time it changes; null for nobody. */
+    private volatile Consumer<String> titles;
+
+    /**
+     * Tell {@code watcher} the conversation's title each time it changes, on the thread that made the event, under
+     * this server's lock: so it must return at once (the icon's tooltip). Once now, with the title as it stands.
+     */
+    public void onTitle(Consumer<String> watcher) {
+        String now;
+        synchronized (this) {
+            titles = watcher;
+            now = state.meta().title();
+        }
+        watcher.accept(now);
     }
 
     /** The session as this host has folded its own events, for a test. */
@@ -329,7 +350,12 @@ public final class HostServer implements Events, SessionHost {
      */
     private synchronized <T extends Up.Event> void send(MessageType<T> type, LongFunction<T> event, boolean over) {
         T e = event.apply(++seq);
+        String titleBefore = state.meta().title();
         state = fold(type).apply(state, e);
+        Consumer<String> t = titles;
+        if (t != null && !state.meta().title().equals(titleBefore)) {
+            t.accept(state.meta().title());
+        }
         if (over) {
             log.clear();
         }

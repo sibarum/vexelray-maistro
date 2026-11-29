@@ -250,3 +250,26 @@ metadata for two downcalls, and a second JVM start for the hop when not native.
 What the framework could do: a `Detached.start(command, cwd)` in vexelray-os, which does the hop and the
 per-OS detach, for every application that starts a helper meant to outlive it (an update installer, a tray
 companion, a background service).
+
+## FN-16 · No notification-area icon for a process without a window 🔬
+
+A session host (docs/sessions.md, slice 3c) has no window, and needs an icon: the conversation's title on it, and Open
+in Maistro and Stop in its menu, so a person can see and end work that goes on with no window open. vexelray-os has a
+tray, `Win32Tray`, but it is package-private, created only by `Win32Window` when the first background window opens,
+and its menu is `BackgroundRun`'s (with Exit Program always last). Its Win32 wrappers (`User32`, `Shell32`, `Ffi`) are
+not public either. So Maistro writes its own: a `Tray` SPI in `vexelray-maistro-api`, and `WindowsTray` in
+`vexelray-maistro-windows`, about 330 lines of `RegisterClassExW`, `CreateWindowExW`, a message loop on a platform
+thread of its own, `Shell_NotifyIconW`, `TrackPopupMenu`, `LoadImageW`, the window procedure as an upcall, and the
+native-image metadata for all of it. Linux and macOS show nothing (`LinuxTray`, `MacosTray`).
+
+Measured on the way: a posted `WM_COMMAND` to the icon's hidden window runs a menu item exactly as choosing it does,
+which is how a check reaches a menu `ottermate` cannot (`TrayClick.java`); and a process ended by `TerminateProcess`
+(`ProcessHandle.destroy` on Windows) runs no shutdown hook, so its icon stays until the pointer passes over it. Tests
+that start a host stop it as a window would.
+
+What it costs: a second Win32 tray in the stack, which will drift from the first (Explorer restarts, high-DPI icons,
+balloon notices), and no icon at all off Windows.
+
+What the framework could do: a public tray in vexelray-os, `Tray.show(name, icon, tooltip, items)` with a handle to
+change the tooltip and close it, independent of any window and of `BackgroundRun`, with the Linux (StatusNotifierItem)
+and macOS (NSStatusItem) answers beside the Windows one; `Win32Tray` would be its first user.

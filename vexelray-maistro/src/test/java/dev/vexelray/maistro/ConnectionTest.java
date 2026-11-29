@@ -232,6 +232,25 @@ class ConnectionTest {
     }
 
     @Test
+    void aWindowStartedOnAConversationOpensThatOne() throws Exception {
+        attached();
+        client.send("the one to open");
+        assertTrue(client.sync());
+        String wanted = model.doc().meta().id();
+        client.newConversation();
+        assertTrue(client.awaitAttached());
+
+        Model other = new Model();
+        try (Client second = new Client(other, hosts, "", wanted)) {
+            second.openFirst();
+            assertTrue(second.awaitAttached());
+            assertTrue(second.sync());
+            assertEquals(wanted, other.doc().meta().id(), "--open's conversation, not the newest");
+            assertEquals("the one to open", other.doc().transcript().turns().getFirst().text());
+        }
+    }
+
+    @Test
     void stopWithNoHostSaysSo() {
         assertFalse(client.stop());
         assertEquals("There is no session host to stop.", model.doc().status());

@@ -1,0 +1,4 @@
+await status.host paused
+await status.message Stopped
+settle
+shot target/icon-stopped.png

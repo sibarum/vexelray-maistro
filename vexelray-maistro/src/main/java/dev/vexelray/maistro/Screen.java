@@ -129,7 +129,7 @@ final class Screen {
             return;
         }
         session.restore();
-        client.open("");
+        client.openFirst();
         actions.checkAccount();
         ui.conversation().focusComposer();
     }

@@ -148,8 +148,15 @@ class SessionProcessTest {
                 }
             }
         } finally {
-            host.destroy();
-            host.onExit().get(30, TimeUnit.SECONDS);
+            // Stopped as a window stops it, so it takes its icon out of the notification area on the way: killed,
+            // a process leaves its icon there until the pointer passes over it.
+            try (Client stopper = Client.connect(new Model(), started.endpoint(), "")) {
+                stopper.stop();
+                host.onExit().get(30, TimeUnit.SECONDS);
+            } catch (RuntimeException | java.util.concurrent.TimeoutException e) {
+                host.destroy();
+                host.onExit().get(30, TimeUnit.SECONDS);
+            }
         }
         // Windows lets go of an ended process's file locks "depending upon available system resources" (LockFileEx),
         // so a moment after it has exited, not at once.

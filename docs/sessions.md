@@ -1,8 +1,8 @@
 # Sessions: a host per conversation, its assets and its data
 
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
-keeping the conversation and sending a snapshot; so are slices 3a and 3b, Stop, paused and Resume from the window, and one host
-per conversation in its session folder. The rest is not. It sits under [design.md](design.md), whose
+keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
+icon, and one host per conversation in its session folder. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -137,9 +137,8 @@ taskbar button). Its tooltip is the conversation's title and state. Its menu:
 conversation on the ask. Answering from the menu could come later; it would need the ask shown somewhere it can be
 read first.
 
-The icon is vexelray-os's (`Win32Tray`, `BackgroundRun.MenuItem`), which today belongs to a background run. A
-VexelRay application with no window and only an icon is not a thing the framework builds yet: that is a
-framework-notes entry when it is written, not a patch to the stack.
+The framework's icon (vexelray-os `Win32Tray`, `BackgroundRun.MenuItem`) belongs to a background run's window, and
+a process with no window has none, so the host's icon is Maistro's own, in its OS modules (framework-notes FN-16).
 
 ## Assets
 
@@ -300,9 +299,17 @@ require:
    still in its first turn is listed, and a host that dies in it leaves what was asked; switching drops a message
    held for the conversation left, and says so; `Down.Resume` stays, only for Resume to hand a new host the window's
    own copy; and an in-process host (`--host=local`) writes no lock file, so the list calls it paused.
-   *3c, not built: the icon*, Maistro's own `Shell_NotifyIcon` through the foreign function API in
-   `vexelray-maistro-windows` (the framework's tray needs a window), with Open in Maistro (3b) and Stop, and a
-   framework-notes entry.
+   *3c built 2026-11-29: the icon.* Each host process shows one (`HostProcess.showIcon`), through a `Tray` SPI in
+   the OS modules: on Windows `WindowsTray`, `Shell_NotifyIconW` through the foreign function API, a hidden window
+   of class `MaistroSessionTray` named `maistro-session <conversation id>` on a platform thread of its own running
+   its message loop, the window procedure an upcall; on Linux and macOS none yet, and the host says so (FN-16). Its
+   tooltip is "Maistro · <title>", kept current from the host's fold (`HostServer.onTitle`); its menu is Open in
+   Maistro (also a double-click), which starts a window with `--open=<conversation id>` and the host's launch, and
+   Stop, which is `HostServer.stop`, what `Down.Stop` does. It goes as the host ends, however it ends but killed.
+   Things it settled that this page did not: Open in Maistro opens a second window when one is already running,
+   since nothing yet tells a running window to switch; the icon's tooltip has the title but not the state, which
+   the slice-4 notice will carry; and a check reaches the menu without a pointer by posting the hidden window
+   `WM_COMMAND` (`src/test/ottermate/TrayClick.java`).
 4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.

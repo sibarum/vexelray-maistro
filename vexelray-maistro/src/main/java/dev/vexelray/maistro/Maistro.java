@@ -80,7 +80,7 @@ public final class Maistro {
     public static void main(String[] args) {
         String[] cleaned = java.util.Arrays.stream(args).filter(s -> !s.isBlank()).toArray(String[]::new);
         // A session host, or the hop that starts one, is this same program with no window (docs/sessions.md).
-        if (dev.vexelray.maistro.host.HostProcess.run(APP, cleaned)) {
+        if (dev.vexelray.maistro.host.HostProcess.run(APP, ICON, cleaned)) {
             return;
         }
         VexelApplication.run(new MaistroAppWiring(), cleaned);

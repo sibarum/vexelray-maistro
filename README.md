@@ -343,6 +343,15 @@ outside: start the window with `ottermate start --launch ...`, send a message, e
 `sessions/<id>/host.info`), then run it to see the conversation paused saying the host ended unexpectedly, and
 resumed. Stop the hosts a check leaves by their pid, not by name: a real one of yours may be running.
 
+Each session host shows an icon in the notification area, "Maistro · <title>", whose menu has Open in Maistro (a window
+on that conversation, started with `--open=<conversation id>`) and Stop. `ottermate` cannot reach the notification
+area, so `TrayClick.java` chooses from the icon's menu by posting its hidden window the item's command:
+`java --enable-native-access=ALL-UNNAMED src/test/ottermate/TrayClick.java <conversation id> find|open|stop`. The check
+runs `icon-start.txt` in a window started with `ottermate start` (no `--host=local`), then `TrayClick ... open`, then
+`icon-opened.txt` in the new window (`ottermate --pid <its pid>`; `ottermate list` shows it), then `TrayClick ... stop`
+and `icon-stopped.txt` in the first, and `TrayClick ... find`, which then says there is no icon. The conversation id
+is the folder under `sessions/`.
+
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs
 at shutdown is seen in these checks.
 

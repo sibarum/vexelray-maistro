@@ -1,17 +1,46 @@
 {
   "comment": [
-    "The foreign calls WindowsDetacher makes to start a session host detached: CreateProcessW and CloseHandle."
+    "The foreign calls this module makes: WindowsDetacher's CreateProcessW and CloseHandle, to start a session host",
+    "detached; and WindowsTray's user32, kernel32 and shell32 calls, with its window procedure as an upcall, for the",
+    "host's notification-area icon. The procedure is found by MethodHandles.findStatic, as the stack's Win32Tray's is."
+  ],
+  "reflection": [
+    {
+      "type": "dev.vexelray.maistro.windows.WindowsTray",
+      "methods": [
+        { "name": "wndProc", "parameterTypes": ["java.lang.foreign.MemorySegment", "int", "long", "long"] }
+      ]
+    }
   ],
   "foreign": {
-    "downcalls": [
+    "upcalls": [
+      { "returnType": "jlong", "parameterTypes": ["void*", "jint", "jlong", "jlong"] }
+    ],
+    "directUpcalls": [
       {
-        "returnType": "jint",
-        "parameterTypes": ["void*", "void*", "void*", "void*", "jint", "jint", "void*", "void*", "void*", "void*"]
-      },
-      {
-        "returnType": "jint",
-        "parameterTypes": ["void*"]
+        "class": "dev.vexelray.maistro.windows.WindowsTray",
+        "method": "wndProc",
+        "returnType": "jlong",
+        "parameterTypes": ["void*", "jint", "jlong", "jlong"]
       }
+    ],
+    "downcalls": [
+      { "returnType": "jint", "parameterTypes": ["void*", "void*", "void*", "void*", "jint", "jint", "void*", "void*", "void*", "void*"] },
+      { "returnType": "jint", "parameterTypes": ["void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*"] },
+      { "returnType": "jshort", "parameterTypes": ["void*"] },
+      { "returnType": "void*", "parameterTypes": ["jint", "void*", "void*", "jint", "jint", "jint", "jint", "jint", "void*", "void*", "void*", "void*"] },
+      { "returnType": "jlong", "parameterTypes": ["void*", "jint", "jlong", "jlong"] },
+      { "returnType": "jint", "parameterTypes": ["void*", "void*", "jint", "jint"] },
+      { "returnType": "jlong", "parameterTypes": ["void*"] },
+      { "returnType": "jint", "parameterTypes": ["void*", "jint", "jlong", "jlong"] },
+      { "returnType": "void", "parameterTypes": ["jint"] },
+      { "returnType": "void*", "parameterTypes": [] },
+      { "returnType": "jint", "parameterTypes": ["void*", "jint", "jlong", "void*"] },
+      { "returnType": "jint", "parameterTypes": ["void*", "jint", "jint", "jint", "jint", "void*", "void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*", "void*", "jint", "jint", "jint", "jint"] },
+      { "returnType": "jint", "parameterTypes": ["jint"] },
+      { "returnType": "jint", "parameterTypes": ["jint", "void*"] }
     ]
   }
 }

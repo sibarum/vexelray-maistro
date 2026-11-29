@@ -1,0 +1,6 @@
+await composer
+await status.host running
+click composer
+type hello
+key ENTER
+await status.agent idle

@@ -134,11 +134,13 @@ final class Recipes {
     /**
      * The window's side of the session: it attaches to a host from {@code hosts} once the window is open
      * ({@link Screen}), sends the human's commands and folds the host's events into the model, and it checks Claude
-     * Code's account, which is the machine's rather than a session's.
+     * Code's account, which is the machine's rather than a session's. {@code --open=<conversation id>} opens that
+     * conversation rather than the newest running: what a host's icon starts a window with (Open in Maistro).
      */
     @Provides
-    Client client(Model model, HostOpener hosts, @Setting(value = "claude", def = "") String claude) {
-        return new Client(model, hosts, claude);
+    Client client(Model model, HostOpener hosts, @Setting(value = "claude", def = "") String claude,
+                  @Setting(value = "open", def = "") String open) {
+        return new Client(model, hosts, claude, open);
     }
 
     /**

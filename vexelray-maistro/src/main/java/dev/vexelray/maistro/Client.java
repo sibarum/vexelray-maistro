@@ -117,6 +117,8 @@ final class Client implements AutoCloseable {
     private final Model model;
     private final HostOpener opener;
     private final String claude;
+    /** The conversation to open on first: {@code --open}'s id, or empty. */
+    private final String first;
     private final AtomicLong attempts = new AtomicLong();
     private final AtomicLong checks = new AtomicLong();
     private final AtomicLong signIns = new AtomicLong();
@@ -132,11 +134,27 @@ final class Client implements AutoCloseable {
      * A client of the hosts {@code opener} gives, folding into {@code model}. Attached to none until {@link #open}.
      *
      * @param claude the CLI the account is checked with; empty to find it
+     * @param first  the conversation the window opens on ({@code --open}); empty for the newest running
      */
-    Client(Model model, HostOpener opener, String claude) {
+    Client(Model model, HostOpener opener, String claude, String first) {
         this.model = model;
         this.opener = opener;
         this.claude = claude;
+        this.first = first == null ? "" : first.strip();
+    }
+
+    /** As {@link #Client(Model, HostOpener, String, String)}, opening on the newest running conversation. */
+    Client(Model model, HostOpener opener, String claude) {
+        this(model, opener, claude, "");
+    }
+
+    /** The conversation the window opens on: {@code --open}'s, else the newest running. Once the window is open. */
+    void openFirst() {
+        if (first.isEmpty()) {
+            open("");
+        } else {
+            openConversation(first, "Opening the conversation…");
+        }
     }
 
     /**
