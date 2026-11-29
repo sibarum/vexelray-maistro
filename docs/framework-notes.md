@@ -186,3 +186,67 @@ registry, and picks endpoint names, by hand; none of it is checked at compile ti
 What the framework could do: an elektro-Q starter. A `@Provides` method returning a `MessageRegistry` (or the
 generated registrar) and an annotated endpoint, from which the wiring builds the conduit, starts it in its phase,
 closes it in order, and names in-VM endpoints per application instance.
+
+## FN-13 · A process that is not an automation socket has no discovery file to write 🔬
+
+The session host (docs/sessions.md, slice 2) is a process of its own that a window must find: where it listens, and
+whether it is still running. The stack has solved exactly this for the automation sockets (vexelray-gui-automation,
+`Discovery`): a `key=value` file written beside its name and moved over it, and a companion `.lock` file held with a
+`FileChannel.tryLock` for the life of the process, so liveness is the operating system's word and immune to pid
+reuse. But `Discovery.publish` is package-private and its facts are fixed to `port` and the automation protocol, and
+its folder is `~/.vexelray/automation`. So Maistro copies the rule into `host/HostDiscovery` (about 150 lines: the
+atomic write, the lock, the stale-file sweep, the reader), with `endpoint` and the host's launch as its facts, in the
+session's own folder. ottermate keeps a third copy of the reader, for its own reasons.
+
+Measured on the way: Windows lets go of an ended process's file lock a moment after the process has exited, not at
+once ("depending upon available system resources", `LockFileEx`), so a reader asked straight after a kill still sees
+the host as live. `SessionProcessTest` waits for it.
+
+A second, smaller gap beside it: elektro-Q's `UdsTransport` does not check the `AF_UNIX` path length, so a path that
+is too long fails at bind with a platform error. `InspectorLink` measures it (106 characters on Windows) and falls
+back to loopback TCP; `host/Endpoint` copies that constant and that fallback. A session folder under a project's
+`target/` is already past it, so the fallback is not an edge case.
+
+What it costs: every process that wants to be found writes the same file, lock and sweep, and gets the Windows lock
+timing wrong once.
+
+What the framework could do: make the discovery writer a public component, `Discovery.publish(folder, base, facts)`
+with the reader beside it, of which the automation socket is one user; and give elektro-Q's UDS transport a
+`fits(Path)` with the measured limit, or the TCP fallback itself.
+
+## FN-14 · How this process was started is known to the framework, behind the `Shell` 🔬
+
+The session host is the same program as the window, started with `--session-host`, so the window needs the command
+that starts this program: the native image's executable, or `java` with this JVM's options, class path and main
+class. The framework works that out for a restart (`Relaunch.current`), but it is package-private and reached only
+through `Shell.relaunch()`, and no part may take the `Shell` (the processor refuses it). So `host/HostCommand` copies
+`Relaunch.current`'s rule (sixty lines: the native-image check, the input arguments, the module or class path, the main
+class from `sun.java.command`).
+
+What it costs: two copies of a rule with edge cases (a jar with a space in its path, a module), which will drift.
+
+What the framework could do: a `@Provides`-able `Relaunch`, or a public `Relaunch.current(List<String>)`, so a part
+can start this program again with other arguments without taking the `Shell`.
+
+## FN-15 · No launcher for a process that outlives the one that starts it 🔬
+
+The session host must keep running when the window ends, however it ends. Two things end children with their
+parent, and `ProcessBuilder` can avoid neither: a job object on Windows (a terminal, an IDE or a service may run the
+window inside one that kills on close), and a whole-tree kill, which is how `ottermate` ends a run
+(`process.descendants()` first, then the process). Nothing in the stack starts a process `CREATE_BREAKAWAY_FROM_JOB`
+or in a session of its own; `Relaunch.start` and ottermate's `Launch.detached` are plain children.
+
+So Maistro adds a `Detacher` SPI (`vexelray-maistro-api`), answered by each OS module: `CreateProcessW` through the
+foreign function API on Windows, with `CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`
+(`ConPty`'s call, in vex-suite-common, without the pseudoconsole), falling back to inside the job when the job
+forbids breaking away; `setsid(1)` on Linux; a plain start on macOS. And because the window's own children die with
+it in a tree kill, the window never starts the host directly: it starts a short-lived *hop* (the same program with
+`--hop`), which starts the host detached and exits, leaving the host with no parent in the window's tree. That is
+the double fork, by hand, on every OS.
+
+What it costs: an OS-module SPI, a hand-written Windows command-line quoter (`WindowsCommandLine`), native-image
+metadata for two downcalls, and a second JVM start for the hop when not native.
+
+What the framework could do: a `Detached.start(command, cwd)` in vexelray-os, which does the hop and the
+per-OS detach, for every application that starts a helper meant to outlive it (an update installer, a tray
+companion, a background service).

@@ -18,7 +18,8 @@ import sibarum.elektro.queue.DefaultConduit;
 import sibarum.elektro.queue.ElektroException;
 import sibarum.elektro.queue.message.MessageType;
 import sibarum.elektro.queue.message.PeerId;
-import sibarum.elektro.queue.transport.local.LocalTransport;
+import sibarum.elektro.queue.transport.PeerListener;
+import dev.vexelray.maistro.host.Endpoint;
 import sibarum.probe.Log;
 
 import java.nio.file.Path;
@@ -61,6 +62,7 @@ final class Client implements AutoCloseable {
     private final String claude;
     private final AtomicLong checks = new AtomicLong();
     private final AtomicLong signIns = new AtomicLong();
+    private volatile boolean closing;
 
     private Client(Model model, Conduit conduit, PeerId host, Fold fold, String claude) {
         this.model = model;
@@ -77,7 +79,7 @@ final class Client implements AutoCloseable {
      * @param claude the CLI the account is checked with; empty to find it
      */
     static Client connect(Model model, String endpoint, String claude) {
-        Conduit conduit = new DefaultConduit("maistro-window", LocalTransport.connecting(endpoint), Wire.registry(),
+        Conduit conduit = new DefaultConduit("maistro-window", Endpoint.connecting(endpoint), Wire.registry(),
                 REQUEST_TIMEOUT);
         Fold fold = new Fold(model);
         fold.hear(new Wire.Hearing() {
@@ -97,6 +99,16 @@ final class Client implements AutoCloseable {
         PeerId host = conduit.peers().stream().findFirst()
                 .orElseThrow(() -> new ElektroException("connected to " + endpoint + " but no host is there"));
         Client client = new Client(model, conduit, host, fold, claude);
+        conduit.addPeerListener(new PeerListener() {
+            @Override
+            public void onConnected(PeerId peer) {
+            }
+
+            @Override
+            public void onDisconnected(PeerId peer) {
+                client.lost(peer);
+            }
+        });
         client.down(Wire.ATTACH, new Down.Attach(0));
         LOG.info("attached to the session host at {}", endpoint);
         return client;
@@ -367,8 +379,21 @@ final class Client implements AutoCloseable {
         return false;
     }
 
+    /**
+     * The host went: it ended, or stopped reading. Said on the status line; the paused state, with Resume, is slice
+     * 3's. Not when this client is the one closing.
+     */
+    private void lost(PeerId peer) {
+        if (closing || !peer.equals(host)) {
+            return;
+        }
+        LOG.warn("the session host went away");
+        model.say("The session host has ended. Restart Maistro to start a new one.");
+    }
+
     @Override
     public void close() {
+        closing = true;
         conduit.close();
     }
 

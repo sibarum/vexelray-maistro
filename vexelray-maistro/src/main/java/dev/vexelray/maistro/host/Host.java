@@ -188,7 +188,7 @@ public final class Host implements AutoCloseable {
 
     /** A new conversation: every process ends. Not while any strand is working. */
     public void restart() {
-        if (anyBusy()) {
+        if (busy()) {
             status(BUSY);
             return;
         }
@@ -202,7 +202,7 @@ public final class Host implements AutoCloseable {
      * Claude Code with {@code --resume} and that strand's session id. Not while any strand is working.
      */
     public void resume(String json) {
-        if (anyBusy()) {
+        if (busy()) {
             status(BUSY);
             return;
         }
@@ -236,7 +236,8 @@ public final class Host implements AutoCloseable {
         emit(Wire.STATUS, seq -> new Up.Status(seq, "", text));
     }
 
-    private boolean anyBusy() {
+    /** Whether any strand is mid-turn. */
+    public boolean busy() {
         for (Lane l : lanes.values()) {
             if (l.busy()) {
                 return true;

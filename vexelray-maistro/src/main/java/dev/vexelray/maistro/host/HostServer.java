@@ -9,9 +9,18 @@ import sibarum.elektro.queue.ElektroException;
 import sibarum.elektro.queue.message.MessageType;
 import sibarum.elektro.queue.message.PeerId;
 import sibarum.elektro.queue.transport.PeerListener;
-import sibarum.elektro.queue.transport.local.ElektroLocal;
+import sibarum.elektro.queue.DefaultConduit;
+import sibarum.elektro.queue.transport.Transport;
+import sibarum.elektro.queue.transport.local.LocalTransport;
+import sibarum.elektro.queue.transport.tcp.TcpTransport;
+import sibarum.elektro.queue.transport.uds.UdsTransport;
 import sibarum.probe.Log;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,27 +30,30 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /**
  * A {@link Host} on the wire: an elektro-Q conduit that hears {@link Down} commands from its clients and sends them
  * the host's {@link Up} events, numbered, in one order, kept so a client attaching late is told what it missed.
  *
- * <p>For now the conduit is on elektro-Q's in-VM transport, and the host lives in the window's process: the split is
- * proved before a process boundary is added (docs/sessions.md, slice 1). The transport is the one line that changes
- * when the host becomes its own process.
+ * <p>The conduit is on elektro-Q's in-VM transport when the host lives in the window's process (a test, or
+ * {@code --host=local}), and on a Unix-domain socket when it is a process of its own ({@link HostProcess},
+ * docs/sessions.md, slice 2). Nothing else differs between them.
  *
  * <h2>Threads</h2>
  *
  * <p>Commands are heard on the conduit's receive thread, one at a time and in the order sent, and handed to the host,
  * which returns at once. Events are numbered and sent under this object's lock, from whichever thread made them; a
- * send blocks only while a client's inbox is full, and a client's thread folding events never waits on this one, so
+ * send blocks only while a client's inbox is full, and on a socket for at most {@link Endpoint#SEND_TIMEOUT}, after
+ * which that client is let go; and a client's thread folding events never waits on this one, so
  * nothing here can wait in a circle.
  */
 public final class HostServer implements Events, SessionHost {
 
     private static final Log LOG = Log.of("vexelray-maistro.host");
 
-    private final String endpoint;
+    /** Set once the conduit has started, since a TCP port is known only then. */
+    private volatile String endpoint;
     private final Conduit conduit;
     /** The host's own threads for its processes, shut down with it; null when it was handed its executor. */
     private final ExecutorService owned;
@@ -54,46 +66,86 @@ public final class HostServer implements Events, SessionHost {
     /** The clients hearing events. Guarded by this. */
     private final Set<PeerId> attached = new LinkedHashSet<>();
 
-    private HostServer(String endpoint, Conduit conduit, Launch launch, Toolset toolset, Executor work,
-                       ExecutorService owned) {
-        this.endpoint = endpoint;
+    private HostServer(Conduit conduit, Launch launch, Toolset toolset, Executor work, ExecutorService owned) {
         this.conduit = conduit;
         this.owned = owned;
         this.host = new Host(launch, toolset, this, work);
     }
 
     /**
-     * Start a host serving at {@code endpoint}, a name in this process's local switch, with {@code toolset} for its
-     * agents. It owns the toolset from here, and closes it. Its processes are started and written to on virtual
-     * threads of its own.
+     * Start a host serving at {@code name} in this process's in-VM switch, with {@code toolset} for its agents: the
+     * window's own host when it runs one in its process ({@code --host=local}), and a test's. It owns the toolset
+     * from here, and closes it. Its processes are started and written to on virtual threads of its own.
      */
-    public static HostServer start(String endpoint, Launch launch, Toolset toolset) {
+    public static HostServer start(String name, Launch launch, Toolset toolset) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return start(endpoint, launch, toolset, threads, threads);
+        return start(name, launch, toolset, threads, threads);
     }
 
     /**
      * As {@link #start(String, Launch, Toolset)}, with the host's processes started and written to on {@code work}:
      * for a test that runs that work itself, when it chooses.
      */
-    public static HostServer start(String endpoint, Launch launch, Toolset toolset, Executor work) {
-        return start(endpoint, launch, toolset, work, null);
+    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work) {
+        return start(name, launch, toolset, work, null);
     }
 
-    private static HostServer start(String endpoint, Launch launch, Toolset toolset, Executor work,
+    private static HostServer start(String name, Launch launch, Toolset toolset, Executor work,
                                     ExecutorService owned) {
-        Conduit conduit = ElektroLocal.server("maistro-host", endpoint, Wire.registry());
-        HostServer server = new HostServer(endpoint, conduit, launch, toolset, work, owned);
+        String endpoint = Endpoint.local(name);
+        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned);
+    }
+
+    /**
+     * Start a host serving on the Unix-domain socket {@code socket}, or on a loopback TCP port when that path is too
+     * long for {@code AF_UNIX}: a host in a process of its own (docs/sessions.md, slice 2), or a test of one. A stale
+     * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset from
+     * here, and closes it.
+     */
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset) {
+        ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+        return listen(socket, launch, toolset, threads, threads);
+    }
+
+    /** As {@link #listen(Path, Launch, Toolset)}, with the host's processes started and written to on {@code work}. */
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work) {
+        return listen(socket, launch, toolset, work, null);
+    }
+
+    private static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work,
+                                     ExecutorService owned) {
+        Path absolute = socket.toAbsolutePath();
+        if (Endpoint.fitsSocket(absolute)) {
+            try {
+                Files.createDirectories(absolute.getParent());
+            } catch (IOException e) {
+                throw new ElektroException("cannot create " + absolute.getParent() + ": " + e.getMessage(), e);
+            }
+            String endpoint = Endpoint.uds(absolute);
+            return open(UdsTransport.listening(absolute).sendTimeout(Endpoint.SEND_TIMEOUT), () -> endpoint, launch,
+                    toolset, work, owned);
+        }
+        LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", absolute);
+        TcpTransport tcp = TcpTransport.listening(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
+                .sendTimeout(Endpoint.SEND_TIMEOUT);
+        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned);
+    }
+
+    /** The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only then. */
+    private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch, Toolset toolset,
+                                   Executor work, ExecutorService owned) {
+        Conduit conduit = new DefaultConduit("maistro-host", transport, Wire.registry());
+        HostServer server = new HostServer(conduit, launch, toolset, work, owned);
         server.listen();
         try {
             conduit.start().toCompletableFuture().get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             server.close();
             Throwable cause = e.getCause() != null ? e.getCause() : e;
-            throw new ElektroException("could not start the session host at " + endpoint + ": " + cause.getMessage(),
-                    cause);
+            throw new ElektroException("could not start the session host: " + cause.getMessage(), cause);
         }
-        LOG.info("session host serving at {}", endpoint);
+        server.endpoint = endpoint.get();
+        LOG.info("session host serving at {}", server.endpoint);
         return server;
     }
 
@@ -102,9 +154,22 @@ public final class HostServer implements Events, SessionHost {
         return endpoint;
     }
 
-    @Override
+    /** The host itself, for a test to drive as a process's reader would. */
     public Host host() {
         return host;
+    }
+
+    /**
+     * Whether no client is attached and no strand is working: what a host in a process of its own waits for before it
+     * ends itself ({@link HostProcess}).
+     */
+    public boolean quiet() {
+        synchronized (this) {
+            if (!attached.isEmpty()) {
+                return false;
+            }
+        }
+        return !host.busy();
     }
 
     private void listen() {

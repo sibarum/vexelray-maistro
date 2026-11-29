@@ -23,6 +23,8 @@ import dev.vexelray.framework.shell.VexelApplication;
  * Maistro                     a new conversation, with the panes last shown
  * Maistro &lt;frames&gt;            run a fixed number of frames and quit (a script, not a session)
  * Maistro --key=value         override a setting for this launch: --claude, --model, --permissionMode, --cwd
+ * Maistro --host=local        run the session host inside this window, ending with it, not as its own process
+ * Maistro --session-host=&lt;dir&gt; be the session host of &lt;dir&gt;, with no window: the window starts this
  * </pre>
  *
  * <p>A misspelled flag is refused by name with the alternatives listed, rather than a stack trace before any
@@ -77,6 +79,10 @@ public final class Maistro {
      */
     public static void main(String[] args) {
         String[] cleaned = java.util.Arrays.stream(args).filter(s -> !s.isBlank()).toArray(String[]::new);
+        // A session host, or the hop that starts one, is this same program with no window (docs/sessions.md).
+        if (dev.vexelray.maistro.host.HostProcess.run(APP, cleaned)) {
+            return;
+        }
         VexelApplication.run(new MaistroAppWiring(), cleaned);
     }
 

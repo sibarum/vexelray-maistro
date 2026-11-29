@@ -12,15 +12,10 @@ import dev.vexelray.gui.widget.TitleBar;
 import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.SessionHost;
 import dev.vexelray.maistro.host.Launch;
-import dev.vexelray.maistro.tools.AppTools;
-import dev.vexelray.maistro.tools.Apps;
-import dev.vexelray.maistro.tools.McpServer;
-import dev.vexelray.maistro.tools.Toolset;
-import dev.vexelray.maistro.tools.files.FileTools;
-import dev.vexelray.maistro.tools.files.Paths;
-import dev.vexelray.maistro.spi.FileNames;
-import java.nio.file.Path;
-import java.util.List;
+import dev.vexelray.maistro.host.RemoteHost;
+import dev.vexelray.maistro.host.Tools;
+import java.io.IOException;
+import sibarum.probe.Log;
 import sibarum.atchung.Sender;
 
 
@@ -56,6 +51,8 @@ import sibarum.atchung.Sender;
  */
 @Configuration
 final class Recipes {
+
+    private static final Log LOG = Log.of("vexelray-maistro.host");
 
     /**
      * The look, and the smallest window this UI is still coherent in. Built from nothing the framework makes, so it
@@ -101,22 +98,49 @@ final class Recipes {
     /**
      * The session host: the agents, a Claude Code process for each strand, with the tools they reach, and the events
      * they make (docs/sessions.md). It knows nothing of the window; the {@link Client} attaches to it over an elektro-Q
-     * conduit, and everything between them is a message. For now it lives in this process, on the in-VM transport,
-     * under a name of its own so two trees built in one test run never meet; it starts no process until a message is
-     * sent and the account lets it go, so a tree built headless for a test never launches one.
+     * conduit, and everything between them is a message.
+     *
+     * <p>By default ({@code --host=process}) it is a process of its own, which goes on when the window closes: the
+     * newest one running under {@code ~/.maistro/sessions} is attached to, or a new one is started detached and
+     * waited for ({@link RemoteHost}), before the window opens. If none can be started, the host runs in this process
+     * instead, the status line says so, and it ends with the window. {@code --host=local} asks for that outright:
+     * on the in-VM transport, under a name of its own so two trees built in one test run never meet, starting no
+     * process until a message is sent and the account lets it go, so a tree built headless for a test never launches
+     * one.
      *
      * <p>Each launch option is a setting, so {@code --claude=C:/path/claude.exe}, {@code --model=opus} or
      * {@code --permissionMode=acceptEdits} on the command line changes it for one run. An empty {@code claude}
-     * looks for the CLI on {@code PATH} and then in the Claude desktop app's own copy.
+     * looks for the CLI on {@code PATH} and then in the Claude desktop app's own copy. A host found running keeps the
+     * options it was started with.
      */
     @Provides
-    SessionHost host(@Setting(value = "claude", def = "") String claude,
-                    @Setting(value = "model", def = "") String agentModel,
-                    @Setting(value = "permissionMode", def = "default") String permissionMode,
-                    @Setting(value = "cwd", def = "") String cwd) {
-        return HostServer.start("maistro-session-" + java.util.UUID.randomUUID(),
-                new Launch(claude, agentModel, permissionMode, cwd), toolset(cwd));
+    SessionHost host(Model model,
+                     @Setting(value = "host", def = PROCESS) String where,
+                     @Setting(value = "claude", def = "") String claude,
+                     @Setting(value = "model", def = "") String agentModel,
+                     @Setting(value = "permissionMode", def = "default") String permissionMode,
+                     @Setting(value = "cwd", def = "") String cwd) {
+        Launch launch = new Launch(claude, agentModel, permissionMode, cwd);
+        if (where.equals(PROCESS)) {
+            try {
+                return RemoteHost.attachOrStart(AppHome.of(Maistro.APP).file("sessions"), launch);
+            } catch (IOException | RuntimeException e) {
+                LOG.error("no session host process: " + e.getMessage() + "; running the host in this process", e);
+                model.say("The session host could not start on its own, so it runs inside this window and ends "
+                        + "with it. See the log.");
+            }
+        } else if (!where.equals(LOCAL)) {
+            throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);
+        }
+        return HostServer.start("maistro-session-" + java.util.UUID.randomUUID(), launch,
+                Tools.standard(Maistro.APP, cwd, AppHome.of(Maistro.APP).file("mcp.json")));
     }
+
+    /** {@code --host=process}: the session host is a process of its own. */
+    static final String PROCESS = "process";
+
+    /** {@code --host=local}: the session host is in this process, and ends with it. */
+    static final String LOCAL = "local";
 
     /**
      * The window's side of the session: attached to the host, it sends the human's commands and folds the host's
@@ -125,23 +149,6 @@ final class Recipes {
     @Provides
     Client client(Model model, SessionHost host, @Setting(value = "claude", def = "") String claude) {
         return Client.connect(model, host.endpoint(), claude);
-    }
-
-    /**
-     * The tools Maistro gives the agent, served from this process over the CLI's own pipes, one MCP server per
-     * toolset (docs/agent-tools.md): {@code maistro}, which looks at the other running VexelRay applications
-     * ({@link AppTools}), and {@code maistro-fs}, which reads files and folders ({@link FileTools}), relative paths
-     * taken from {@code cwd} as the agent's are. Every tool here only reads, so all run without asking. Their config
-     * file and the pictures {@code shot} passes through live under the application's home; nothing is written until
-     * a process starts. Owned, and closed, by the host.
-     */
-    private static Toolset toolset(String cwd) {
-        AppHome home = AppHome.of(Maistro.APP);
-        AppTools apps = new AppTools(Apps.LOCAL, home.file("shots"));
-        Path working = (cwd.isBlank() ? Path.of("") : Path.of(cwd)).toAbsolutePath().normalize();
-        FileTools files = new FileTools(new Paths(FileNames.current(), working));
-        return new Toolset(List.of(new McpServer("maistro", Maistro.APP, apps.tools()),
-                new McpServer("maistro-fs", Maistro.APP, files.tools())), home.file("mcp.json"));
     }
 
     /**

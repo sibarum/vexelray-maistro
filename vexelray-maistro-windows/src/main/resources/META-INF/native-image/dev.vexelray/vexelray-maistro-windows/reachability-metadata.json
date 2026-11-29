@@ -1,0 +1,17 @@
+{
+  "comment": [
+    "The foreign calls WindowsDetacher makes to start a session host detached: CreateProcessW and CloseHandle."
+  ],
+  "foreign": {
+    "downcalls": [
+      {
+        "returnType": "jint",
+        "parameterTypes": ["void*", "void*", "void*", "void*", "jint", "jint", "void*", "void*", "void*", "void*"]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": ["void*"]
+      }
+    ]
+  }
+}

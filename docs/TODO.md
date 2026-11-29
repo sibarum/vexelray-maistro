@@ -10,10 +10,16 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 2 ([sessions.md](sessions.md)): the host as its own process, over a Unix-domain socket, started
-      detached and found by its discovery file; closing the window leaves the agent working. The archive moves into
-      the host with it (saved conversations become session folders), and the host's event log, kept whole since the
-      last new conversation, needs a snapshot to start a late client from rather than every text delta since.
+- [ ] Sessions, slice 2b ([sessions.md](sessions.md)): the archive moves into the host (saved conversations become
+      session folders), and the host's event log, kept whole since the last new conversation, needs a snapshot to
+      start a late client from rather than every text delta since. Until then a host that ends itself after ten
+      idle minutes keeps nothing the window did not already save.
+- [ ] The window blocks before it opens while a new session host starts (about half a second on a JVM, up to
+      `RemoteHost.START_WAIT`), and a window that loses its host only says so on the status line. Both go with
+      slice 3's *starting* and *paused* states. A host that cannot be started falls back into the window's process.
+- [ ] See a session host started from the native image, and on Linux. Only the JVM run on Windows has been seen;
+      `LinuxDetacher` and `MacosDetacher` are untested, and macOS has no `setsid`, so a terminal's hang-up reaches
+      its host.
 - [ ] Signing in (guide, *Signing in*), after the status check, card, mid-session expiry and the card's Sign in: the
       account in Settings with Sign out. Also find out whether a CLI already running picks up a sign-in made after it
       started: the message kept on `authentication_failed` goes back to the same process.
@@ -21,7 +27,8 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
       stand-in (`signin-browser.txt`) has been driven; the real `auth login` was run once by hand from a terminal.
 - [ ] The scripts assume the conversation pane is up, but the panes come back as the last run left them, and a run
       that hid the conversation makes every script fail at `click composer`. A launch option, or the scripts showing
-      it, would make them independent of the last run.
+      it, would make them independent of the last run. The same goes for the session host: a script run without
+      `--host=local` attaches to a host an earlier run on the same stand-in left behind, for ten minutes.
 
 - [ ] Agent tools, slice 2 of the tools foundation (agent-tools.md): `Journal`, then `write`, `edit`, `undo`,
       `history`, through the permission prompt. Waits for sessions: the journal lives in the session host's folder.

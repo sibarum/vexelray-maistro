@@ -1,0 +1,7 @@
+await composer
+await context.focus KV cache
+await status.agent idle
+settle
+find hello
+find Surprise drives
+shot target/detach-reopen.png

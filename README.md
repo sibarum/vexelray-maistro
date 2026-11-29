@@ -31,6 +31,7 @@ The bundled copy is signed out until you do that, or name another with `--claude
 mvn compile exec:exec "-Dapp.args=--claude=C:/path/claude.exe"   # which CLI to run
 mvn compile exec:exec "-Dapp.args=--model=sonnet --cwd=C:/work"  # its model, and the folder it works in
 mvn compile exec:exec "-Dapp.args=--permissionMode=acceptEdits"  # default is "default": Maistro asks before anything needing approval
+mvn compile exec:exec "-Dapp.args=--host=local"                  # keep the session host in the window, ending with it
 mvn compile exec:exec -Dautomation=0                             # a driving socket on a free port (see Taking a screenshot)
 mvn test                                                         # the agent protocol, the map, the real tree headless
 ```
@@ -140,7 +141,7 @@ Read these in this order.
 | `Actions.java` | every command and its chord. |
 | `Session.java` | what comes back next time (the panes), in the framework's one settings store. |
 | `Motion.java` | the one tempo every widget moves at, on the framework's clock. |
-| `host/` | **no `Gui`:** the session host (docs/sessions.md): a Claude Code process per strand (a `Lane`) and the tools they reach, each of their events sent as a numbered `Up` event. `HostServer` puts it on an elektro-Q conduit; for now on the in-VM transport, in this process. |
+| `host/` | **no `Gui`:** the session host (docs/sessions.md): a Claude Code process per strand (a `Lane`) and the tools they reach, each of their events sent as a numbered `Up` event. `HostServer` puts it on an elektro-Q conduit. By default it is a process of its own (`HostProcess`: the same program with `--session-host`, started detached through a short-lived hop so it outlives the window, found again by `HostDiscovery`'s `host.info` and `host.lock` in `~/.maistro/sessions/<id>/`, on a Unix-domain socket or loopback TCP), which `RemoteHost` finds or starts before the window opens; a window attaches only to a host started with its own launch options, and a host with no window and nothing working for ten minutes ends itself. `--host=local` keeps it in the window's process, on the in-VM transport, as the headless tests do. Its log is `maistro-host.log`, beside the window's. |
 | `wire/` | **no `Gui`:** what the host and its clients say to each other, as intrabuf records: `Down` commands, `Up` events, and `Wire`'s types and registry. |
 | `agent/` | **no `Gui`:** finding the CLI, its stream-json protocol as typed events, a strict JSON reader, the process. |
 | `tools/` | **no `Gui`:** the tools Maistro gives the agent, one MCP server per toolset in this process, which the CLI reaches over its own pipes: `maistro`, the read-only ones that look at the other running VexelRay applications through their automation sockets, and `maistro-fs` (`tools/files/`), which reads files and folders (`stat`, `list`, `tree`, `read`, `search`) with structured results and declared encodings. |
@@ -175,7 +176,7 @@ Open `target/generated-sources/annotations/.../MaistroAppWiring.java` after a bu
 Every press, chord and submitted message is heard on the GUI thread, in the frame (`Presses`, `Screen`), so nothing
 there waits. Slow work is a framework `@Job` (`Work` holds the messages): writing, listing and reading conversations,
 saving settings, and the sign-in check, each answered by a message `Screen` hears. Starting Claude Code and writing
-a strand's messages to it is the session host's, on threads of its own: a command is a message to the host
+a strand's messages to it is the session host's, on threads of its own (in its own process, unless `--host=local`): a command is a message to the host
 (`Client`), which returns at once, and the host's events come back on the conduit's receive thread, one at a time and in
 the order the host made them, where `Fold` commits each. Nothing is sent to the host from that thread, so the two never
 wait on each other in a circle. The GUI thread and the fold meet at `Model`, whose
@@ -267,7 +268,7 @@ sends a message, clicks a node, sends a second message from it, then picks anoth
 leaving its screenshots in `target/`. Copy it to check anything that needs a reply on screen.
 
 ```
-ottermate --script src/test/ottermate/map-focus.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude.cmd"
+ottermate --script src/test/ottermate/map-focus.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude.cmd --host=local"
 ```
 
 `fake-claude-permission.cmd` plays `replay-permission-turn.jsonl` instead, a turn that asks to run Bash and waits
@@ -276,7 +277,7 @@ for the answer (a `#await control_response` line in the replay) with two standin
 once:
 
 ```
-ottermate --script src/test/ottermate/permission.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-permission.cmd"
+ottermate --script src/test/ottermate/permission.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-permission.cmd --host=local"
 ```
 
 Every stand-in answers `auth status` as signed in, except `fake-claude-signed-out.cmd`, which is signed out the first
@@ -284,7 +285,7 @@ time a Maistro asks and signed in after. `signin.txt` uses it: the sign-in card,
 letting it go:
 
 ```
-ottermate --script src/test/ottermate/signin.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-signed-out.cmd"
+ottermate --script src/test/ottermate/signin.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-signed-out.cmd --host=local"
 ```
 
 `fake-claude-login.cmd` is signed out until its `auth login` signs it in, and prints the sign-in page's address as the
@@ -293,7 +294,7 @@ every one after signs in at once. `signin-browser.txt` uses it: Sign in, the car
 Sign in again letting the held message go:
 
 ```
-ottermate --script src/test/ottermate/signin-browser.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-login.cmd"
+ottermate --script src/test/ottermate/signin-browser.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.args=--claude=src/test/ottermate/fake-claude-login.cmd --host=local"
 ```
 
 `fake-claude-expired.cmd` says it is signed in and then answers every message as the real CLI answers one it
@@ -315,7 +316,21 @@ out of it, give the run a home of its own. That moves the settings and the log t
 log):
 
 ```
-ottermate --script src/test/ottermate/new-conversation.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home" "-Dapp.args=--claude=src/test/ottermate/fake-claude.cmd"
+ottermate --script src/test/ottermate/new-conversation.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home" "-Dapp.args=--claude=src/test/ottermate/fake-claude.cmd --host=local"
+```
+
+The checks above pass `--host=local`, so each run starts a fresh conversation in the window's own process. Without
+it, a run attaches to the session host an earlier run on the same stand-in left behind, for the ten minutes that host
+waits before it ends itself. The session host as its own process is checked in two runs over one home, with
+`fake-claude-slow.cmd`, whose turn takes eight seconds (a `#sleep 8000` line in `replay-slow-turn.jsonl`):
+`detach-close.txt` sends a message and is ended while the turn runs, which ends the window's whole process tree but
+not the host; `detach-reopen.txt`, run straight after, attaches to the same host and finds the reply that arrived
+while no window was open. Read `maistro-host.log` beside the window's log for the host's side, and stop the host
+afterwards (its pid is in `sessions/<id>/host.info`), or it ends itself ten minutes later:
+
+```
+ottermate --script src/test/ottermate/detach-close.txt --launch mvn.cmd compile exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home-detach" "-Dapp.args=--claude=src/test/ottermate/fake-claude-slow.cmd"
+ottermate --script src/test/ottermate/detach-reopen.txt --launch mvn.cmd exec:exec -Dautomation=0 "-Dapp.jvmArgs=-Dmaistro.home=C:/path/to/vexelray-maistro/target/ottermate-home-detach" "-Dapp.args=--claude=src/test/ottermate/fake-claude-slow.cmd"
 ```
 
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs

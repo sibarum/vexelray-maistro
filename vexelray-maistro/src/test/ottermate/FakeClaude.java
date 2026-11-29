@@ -69,6 +69,12 @@ public class FakeClaude {
                     if (!awaitLine(in, heard, l.substring(AWAIT.length()).strip())) {
                         return;
                     }
+                } else if (l.startsWith(SLEEP)) {
+                    try {
+                        Thread.sleep(Long.parseLong(l.substring(SLEEP.length()).strip()));
+                    } catch (InterruptedException e) {
+                        return;
+                    }
                 } else if (!isInit(l) && !l.isBlank()) {
                     out.println(l);
                 }
@@ -81,6 +87,12 @@ public class FakeClaude {
      * until a line of that type arrives, as the real CLI waits for the answer to a permission prompt.
      */
     private static final String AWAIT = "#await ";
+
+    /**
+     * A line of the turn that is not printed but takes time: {@code #sleep 8000} waits eight seconds before the lines
+     * after it, as a long turn does, so a check can close the window while the turn is still running.
+     */
+    private static final String SLEEP = "#sleep ";
 
     /**
      * Starts the lines played instead when a message contains the rest of the line: {@code #when You are a branch}

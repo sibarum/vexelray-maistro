@@ -1,6 +1,7 @@
 # Sessions: a host per conversation, its assets and its data
 
-Agreed in outline on 2026-11-28. Slice 1, the split in one process, is built; the rest is not. It sits under [design.md](design.md), whose
+Agreed in outline on 2026-11-28. Slice 1, the split in one process, and slice 2a, the host as its own process, are
+built; the rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -62,9 +63,13 @@ Crash recovery and Resume are therefore the same path. Today's saved conversatio
 moves into the host.
 
 **Started detached.** The window starts a host as a process that does not end with it, and it outlives the window.
-On Windows that means outside any job object the window is in. The host writes a discovery file,
-`~/.maistro/sessions/<id>/host.json`, with its pid and the address it listens on, as the automation sockets do; a
-window opened later reads them to find every running session.
+On Windows that means outside any job object the window is in. It also means outside the window's process tree,
+since `ottermate` (and anything else that ends a tree) ends every descendant: so the window starts a short-lived
+*hop*, which starts the host detached and exits. The host writes `~/.maistro/sessions/<id>/host.info` (`key=value`:
+its pid, when it started, the address it listens on, and the launch it was started with) and holds `host.lock`
+locked while it runs, as the automation sockets do (framework-notes FN-13); a window opened later reads them to find
+every running session. A lock is the operating system's word that the process lives, which a pid is not once
+Windows reuses it.
 
 **It needs no window.** It draws nothing. Its one visible part is its icon.
 
@@ -245,6 +250,17 @@ require:
    now.
 2. **The host as its own process**, over a Unix-domain socket: started detached, found by its discovery file,
    attached to, detached from. Closing the window leaves the agent working; opening it again shows where it got to.
+   *2a built 2026-11-28.* `host/HostProcess` (the `--session-host` mode and its hop), `RemoteHost` (found or started,
+   and waited for, before the window opens), `HostDiscovery`, `Endpoint` (`uds:`, or loopback `tcp:` where the path is
+   past the 106 characters `AF_UNIX` allows on Windows, as it is under a project's `target/`), and the `Detacher` SPI
+   in the OS modules (FN-15). Things it settled that this page did not: a window attaches only to a host started
+   with the same launch (CLI, model, permission mode, folder), so a run on a stand-in never takes over a real
+   conversation; a host with no window attached and nothing working for ten minutes ends itself, since until slice
+   3 nothing else would ever end one; and `--host=local` keeps the host in the window's process, for the headless
+   tests and for the UI checks that need a fresh conversation each run. The window still blocks until a new host
+   is up (half a second on a JVM), and a window that loses its host only says so; both are slice 3's.
+   *2b, not built:* the archive moves into the host (saved conversations become session folders), and a window
+   attaching late is sent the conversation as it stands rather than every event since it began.
 3. **Stop, paused and Resume**, from the window and from the icon, and a host that died found and shown as paused.
 4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.

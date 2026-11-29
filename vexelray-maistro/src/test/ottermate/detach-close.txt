@@ -1,0 +1,7 @@
+await composer
+click composer
+type hello
+key ENTER
+await status.agent thinking
+settle
+shot target/detach-close.png
