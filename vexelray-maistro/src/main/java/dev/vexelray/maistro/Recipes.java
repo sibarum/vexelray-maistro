@@ -133,7 +133,8 @@ final class Recipes {
             throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);
         }
         return HostServer.start("maistro-session-" + java.util.UUID.randomUUID(), launch,
-                Tools.standard(Maistro.APP, cwd, AppHome.of(Maistro.APP).file("mcp.json")));
+                Tools.standard(Maistro.APP, cwd, AppHome.of(Maistro.APP).file("mcp.json")),
+                AppHome.of(Maistro.APP).file("conversations"));
     }
 
     /** {@code --host=process}: the session host is a process of its own. */
@@ -152,15 +153,12 @@ final class Recipes {
     }
 
     /**
-     * Every conversation, kept on disk under the application's home ({@code ~/.maistro/conversations}, or
-     * under {@code -Dmaistro.home}), written by a job when a turn ends. Writes nothing until
-     * {@link Screen} arms it, once the window is open.
+     * The saved conversations under the application's home ({@code ~/.maistro/conversations}, or under
+     * {@code -Dmaistro.home}), as the window reads them for Ctrl+O. The session host writes them, never the window.
      */
     @Provides
-    Archive archive(Model model, Sender<Work.Write> writes, Sender<Work.ListAll> lists, Sender<Work.Read> reads) {
-        Archive archive = new Archive(AppHome.of(Maistro.APP).file("conversations"), writes, lists, reads);
-        model.onChange(archive::changed);
-        return archive;
+    Archive archive(Sender<Work.ListAll> lists, Sender<Work.Read> reads) {
+        return new Archive(AppHome.of(Maistro.APP).file("conversations"), lists, reads);
     }
 
     /** Every command. The chords for them, zoom's among them, are {@link Screen}'s. */

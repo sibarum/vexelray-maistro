@@ -1,5 +1,8 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.session.SessionCodec;
+import dev.vexelray.maistro.session.SessionFold;
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -21,9 +24,12 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.function.BiFunction;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -59,16 +65,31 @@ public final class HostServer implements Events, SessionHost {
     private final ExecutorService owned;
     private final Host host;
 
-    /** The events kept, oldest first, back to the last that started the conversation over. Guarded by this. */
-    private final List<Kept<?>> log = new ArrayList<>();
+    /**
+     * How many events are kept for a client reattaching from a number (slice 3) to be sent what it missed. One asking
+     * from further back is sent a snapshot instead.
+     */
+    static final int KEPT = 1000;
+
+    /**
+     * The newest events, oldest first, at most {@link #KEPT}, back no further than the last that started the
+     * conversation over. Guarded by this.
+     */
+    private final ArrayDeque<Kept<?>> log = new ArrayDeque<>();
     /** The number of the newest event; 0 before the first. Guarded by this. */
     private long seq;
+    /** The session, every event so far folded into it ({@link SessionFold}). Guarded by this. */
+    private SessionState state = SessionState.startingAt(System.currentTimeMillis());
+    /** Keeps the conversation on disk; null for a host that keeps nothing (a test). */
+    private final Keeper keeper;
     /** The clients hearing events. Guarded by this. */
     private final Set<PeerId> attached = new LinkedHashSet<>();
 
-    private HostServer(Conduit conduit, Launch launch, Toolset toolset, Executor work, ExecutorService owned) {
+    private HostServer(Conduit conduit, Launch launch, Toolset toolset, Executor work, ExecutorService owned,
+                       Keeper keeper) {
         this.conduit = conduit;
         this.owned = owned;
+        this.keeper = keeper;
         this.host = new Host(launch, toolset, this, work);
     }
 
@@ -77,23 +98,23 @@ public final class HostServer implements Events, SessionHost {
      * window's own host when it runs one in its process ({@code --host=local}), and a test's. It owns the toolset
      * from here, and closes it. Its processes are started and written to on virtual threads of its own.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset) {
+    public static HostServer start(String name, Launch launch, Toolset toolset, Path conversations) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return start(name, launch, toolset, threads, threads);
+        return start(name, launch, toolset, threads, threads, conversations);
     }
 
     /**
-     * As {@link #start(String, Launch, Toolset)}, with the host's processes started and written to on {@code work}:
-     * for a test that runs that work itself, when it chooses.
+     * As {@link #start(String, Launch, Toolset, Path)}, with the host's processes started and written to on
+     * {@code work}: for a test that runs that work itself, when it chooses. {@code conversations} null keeps nothing.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work) {
-        return start(name, launch, toolset, work, null);
+    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work, Path conversations) {
+        return start(name, launch, toolset, work, null, conversations);
     }
 
     private static HostServer start(String name, Launch launch, Toolset toolset, Executor work,
-                                    ExecutorService owned) {
+                                    ExecutorService owned, Path conversations) {
         String endpoint = Endpoint.local(name);
-        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned);
+        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned, conversations);
     }
 
     /**
@@ -102,18 +123,21 @@ public final class HostServer implements Events, SessionHost {
      * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset from
      * here, and closes it.
      */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset) {
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Path conversations) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return listen(socket, launch, toolset, threads, threads);
+        return listen(socket, launch, toolset, threads, threads, conversations);
     }
 
-    /** As {@link #listen(Path, Launch, Toolset)}, with the host's processes started and written to on {@code work}. */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work) {
-        return listen(socket, launch, toolset, work, null);
+    /**
+     * As {@link #listen(Path, Launch, Toolset, Path)}, with the host's processes started and written to on
+     * {@code work}. {@code conversations} null keeps nothing.
+     */
+    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work, Path conversations) {
+        return listen(socket, launch, toolset, work, null, conversations);
     }
 
     private static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work,
-                                     ExecutorService owned) {
+                                     ExecutorService owned, Path conversations) {
         Path absolute = socket.toAbsolutePath();
         if (Endpoint.fitsSocket(absolute)) {
             try {
@@ -123,19 +147,20 @@ public final class HostServer implements Events, SessionHost {
             }
             String endpoint = Endpoint.uds(absolute);
             return open(UdsTransport.listening(absolute).sendTimeout(Endpoint.SEND_TIMEOUT), () -> endpoint, launch,
-                    toolset, work, owned);
+                    toolset, work, owned, conversations);
         }
         LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", absolute);
         TcpTransport tcp = TcpTransport.listening(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
                 .sendTimeout(Endpoint.SEND_TIMEOUT);
-        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned);
+        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned, conversations);
     }
 
     /** The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only then. */
     private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch, Toolset toolset,
-                                   Executor work, ExecutorService owned) {
+                                   Executor work, ExecutorService owned, Path conversations) {
         Conduit conduit = new DefaultConduit("maistro-host", transport, Wire.registry());
-        HostServer server = new HostServer(conduit, launch, toolset, work, owned);
+        HostServer server = new HostServer(conduit, launch, toolset, work, owned,
+                conversations == null ? null : new Keeper(conversations, System::currentTimeMillis));
         server.listen();
         try {
             conduit.start().toCompletableFuture().get(5, TimeUnit.SECONDS);
@@ -202,15 +227,36 @@ public final class HostServer implements Events, SessionHost {
         return seq;
     }
 
-    /** Client {@code peer} hears every kept event from {@code fromSeq} on, then each new one. */
+    /** The session as this host has folded its own events, for a test. */
+    public synchronized SessionState state() {
+        return state;
+    }
+
+    /**
+     * Client {@code peer} hears what it missed from event {@code fromSeq} on, then each new event. If those events are
+     * still kept it is sent them; otherwise, and always for a client starting from nothing ({@code fromSeq} 0), it is
+     * sent the session as it stands, as one {@link Up.Snapshot} numbered as the newest event, in place of every event
+     * since the conversation began.
+     */
     private synchronized void attach(PeerId peer, long fromSeq) {
-        for (Kept<?> k : log) {
-            if (k.seq() >= fromSeq) {
-                k.sendTo(conduit, peer);
+        long oldest = log.isEmpty() ? seq + 1 : log.getFirst().seq();
+        try {
+            if (fromSeq > seq || (fromSeq > 0 && fromSeq >= oldest)) {
+                for (Kept<?> k : log) {
+                    if (k.seq() >= fromSeq) {
+                        k.sendTo(conduit, peer);
+                    }
+                }
+                LOG.info("client {} attached from event {}", peer.handle(), fromSeq);
+            } else {
+                conduit.action(Wire.SNAPSHOT).emit(new Up.Snapshot(seq, "", SessionCodec.encode(state)), peer);
+                LOG.info("client {} attached with a snapshot at event {}", peer.handle(), seq);
             }
+        } catch (ElektroException gone) {
+            LOG.debug("client {} went before it was attached: {}", peer.handle(), gone.getMessage());
+            return;
         }
         attached.add(peer);
-        LOG.info("client {} attached from event {}", peer.handle(), fromSeq);
     }
 
     private synchronized void detach(PeerId peer) {
@@ -229,25 +275,68 @@ public final class HostServer implements Events, SessionHost {
         send(type, event, true);
     }
 
+    /**
+     * Number the event, fold it into the session, keep it, and send it to every client attached; and once the session
+     * is at rest, hand it to the {@link Keeper}. Folding is pure and quick, so it happens here, in the order the events
+     * are numbered.
+     */
     private synchronized <T extends Up.Event> void send(MessageType<T> type, LongFunction<T> event, boolean over) {
         T e = event.apply(++seq);
+        state = fold(type).apply(state, e);
         if (over) {
             log.clear();
         }
         Kept<T> kept = new Kept<>(type, e, seq);
-        log.add(kept);
-        for (PeerId p : attached) {
-            kept.sendTo(conduit, p);
+        log.addLast(kept);
+        if (log.size() > KEPT) {
+            log.removeFirst();
+        }
+        for (Iterator<PeerId> it = attached.iterator(); it.hasNext(); ) {
+            PeerId p = it.next();
+            try {
+                kept.sendTo(conduit, p);
+            } catch (ElektroException gone) {
+                // Gone between its last event and this one; its disconnect is on its way. The others still hear it.
+                LOG.debug("client {} went: {}", p.handle(), gone.getMessage());
+                it.remove();
+            }
+        }
+        if (keeper != null && !state.anyBusy()) {
+            keeper.offer(state);
         }
     }
 
+    /** Every process ends, the conversation is saved as it stands, the tools close and the clients are let go. */
     @Override
     public void close() {
         host.close();
+        if (keeper != null) {
+            keeper.close(state());
+        }
         conduit.close();
         if (owned != null) {
             owned.shutdown();
         }
+    }
+
+    /** Each event's fold, by type: {@link SessionFold#each}, once. */
+    private static final Map<MessageType<?>, BiFunction<SessionState, ?, SessionState>> FOLDS = folds();
+
+    private static Map<MessageType<?>, BiFunction<SessionState, ?, SessionState>> folds() {
+        Map<MessageType<?>, BiFunction<SessionState, ?, SessionState>> m = new IdentityHashMap<>();
+        SessionFold.each(new SessionFold.Sink() {
+            @Override
+            public <T extends Up.Event> void on(MessageType<T> type, BiFunction<SessionState, T, SessionState> f) {
+                m.put(type, f);
+            }
+        });
+        return m;
+    }
+
+    @SuppressWarnings("unchecked") // put by folds() under the same type
+    private static <T> BiFunction<SessionState, T, SessionState> fold(MessageType<T> type) {
+        BiFunction<SessionState, ?, SessionState> f = FOLDS.get(type);
+        return f == null ? (s, e) -> s : (BiFunction<SessionState, T, SessionState>) f;
     }
 
     /** An event as kept: its type, so it can be sent again without asking what it is. */

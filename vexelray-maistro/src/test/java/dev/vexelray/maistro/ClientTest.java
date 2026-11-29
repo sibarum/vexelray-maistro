@@ -44,7 +44,7 @@ class ClientTest {
     void setUp() {
         Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
         server = HostServer.start("client-test-" + UUID.randomUUID(),
-                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, queued::add);
+                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, queued::add, null);
         model = new Model();
         client = Client.connect(model, server.endpoint(), home.resolve("no-claude.exe").toString());
     }
@@ -192,7 +192,7 @@ class ClientTest {
         sync();
         model.pick("a");
         client.send("Why?");
-        assertEquals("", model.doc().mind().anchor(), "let go as the message is written");
+        assertEquals("", model.doc().anchor(), "let go as the message is written");
         sync();
         assertEquals(List.of("from · Alpha"), human("Why?").chips());
     }

@@ -5,3 +5,9 @@ settle
 find hello
 find Surprise drives
 shot target/detach-reopen.png
+key CTRL+O
+await conversations
+settle
+find hello
+shot target/detach-list.png
+key ESCAPE

@@ -16,14 +16,13 @@ import sibarum.tactroller.api.Modifier;
  * <ul>
  *   <li><b>{@link Changed}</b>: the model moved, so the window is redrawn from {@link Model#doc()}.</li>
  *   <li><b>{@link Intent}</b>: a chord asks for something; the command says what.</li>
- *   <li><b>{@link Work}'s replies</b>: a job finished (a conversation written, listed or read, the sign-in checked),
+ *   <li><b>{@link Work}'s replies</b>: a job finished (the saved conversations listed or one read, the sign-in checked),
  *       and the part that asked acts on it here, on the GUI thread.</li>
- *   <li><b>{@link WindowOpened}</b> for the main window: bring back last time's panes, start keeping conversations,
- *       ask Claude Code whether it is signed in, and put the keyboard in the composer. Until 0.2 this was a recipe
- *       that took the {@code Shell} so as to be built last, which the processor now refuses. It waits for the window
- *       because a tree built headless for a test ({@code UiTest}) must do none of it: restoring writes settings, the
- *       archive writes conversations, and the sign-in check runs a process. No window opens there, so the framework
- *       never says {@code WindowOpened}.</li>
+ *   <li><b>{@link WindowOpened}</b> for the main window: bring back last time's panes, ask Claude Code whether it is
+ *       signed in, and put the keyboard in the composer. Until 0.2 this was a recipe that took the {@code Shell} so as
+ *       to be built last, which the processor now refuses. It waits for the window because a tree built headless for
+ *       a test ({@code UiTest}) must do none of it: restoring writes settings, and the sign-in check runs a process.
+ *       No window opens there, so the framework never says {@code WindowOpened}.</li>
  * </ul>
  */
 @dev.vexelray.framework.api.View
@@ -34,17 +33,15 @@ final class Screen {
     private final Ui ui;
     private final Actions actions;
     private final Session session;
-    private final Archive archive;
     private final Client client;
 
-    Screen(Gui gui, Keymap keys, Model model, Ui ui, Actions actions, Session session, Archive archive,
-           Client client, Sender<Intent> intents) {
+    Screen(Gui gui, Keymap keys, Model model, Ui ui, Actions actions, Session session, Client client,
+           Sender<Intent> intents) {
         this.gui = gui;
         this.model = model;
         this.ui = ui;
         this.actions = actions;
         this.session = session;
-        this.archive = archive;
         this.client = client;
         commands(keys, intents);
     }
@@ -99,11 +96,6 @@ final class Screen {
     // ------------------------------------------------------------------ what the jobs answer
 
     @Subscribe
-    public void written(Work.Written written) {
-        archive.written(written);
-    }
-
-    @Subscribe
     public void listed(Work.Listed listed) {
         actions.listed(listed);
     }
@@ -134,7 +126,6 @@ final class Screen {
             return;
         }
         session.restore();
-        archive.arm();
         actions.checkAccount();
         ui.conversation().focusComposer();
     }

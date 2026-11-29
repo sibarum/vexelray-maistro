@@ -1,5 +1,7 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.MapState;
+import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.framework.shell.Shell;
 import dev.vexelray.framework.shell.VexelApplication;
 import dev.vexelray.maistro.agent.AgentEvent;
@@ -14,6 +16,9 @@ import dev.vexelray.maistro.map.Node;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -29,11 +34,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class UiTest {
 
+    /**
+     * The application's home for this test: the host in the tree keeps conversations there as a turn ends, and none
+     * of them belong in the real one.
+     */
+    @TempDir
+    Path home;
+
     private Shell shell;
     private MaistroAppWiring wiring;
 
     @BeforeEach
     void build() {
+        System.setProperty("maistro.home", home.toString());
         wiring = new MaistroAppWiring();
         shell = VexelApplication.tree(wiring, new String[] {"--host=local"});
     }
@@ -41,6 +54,7 @@ class UiTest {
     @AfterEach
     void dispose() {
         shell.disposer().close();
+        System.clearProperty("maistro.home");
     }
 
     private Host host() {
@@ -259,7 +273,7 @@ class UiTest {
                 List.of(), Json.parse("{}")));
         feed(Doc.MAIN, new AgentEvent.AssistantText("m1", "Hi.\n\n```maistro-map\nnode a \"A\"\nfocus a\n```", ""));
         feed(Doc.MAIN, result(true, 0.5, 1));
-        dev.vexelray.maistro.archive.Conversation saved = Archive.conversation(wiring.model().doc());
+        dev.vexelray.maistro.archive.Conversation saved = wiring.model().doc().session().saved(System.currentTimeMillis());
 
         assertTrue(restart());
         wiring.model().change(d -> d.withLibrary(l -> Doc.Library.OPENING));
@@ -310,7 +324,7 @@ class UiTest {
         assertEquals("b1", branch());
         Doc doc = wiring.model().doc();
         assertEquals("b1", doc.shown().id());
-        Doc.Strand b = doc.shown();
+        Strand b = doc.shown();
         assertEquals("a", b.from());
         assertEquals("Alpha", b.label());
         assertEquals(List.of("a", "b"), b.graph().nodes().stream().map(Node::id).toList(), "depth 1");
@@ -336,13 +350,13 @@ class UiTest {
                 edge a x
                 ```""", ""));
         Doc doc = wiring.model().doc();
-        Doc.Strand b = doc.strand("b1").orElseThrow();
+        Strand b = doc.strand("b1").orElseThrow();
         assertTrue(b.graph().contains("x"));
         assertFalse(doc.mind().graph().contains("x"), "the main map does not have it until a merge");
         assertEquals(List.of("staged · +1 node, +1 links"), b.transcript().last().chips());
         assertEquals("Here.", b.transcript().last().text());
 
-        Doc.Mind drawn = doc.mind().staging(b.graph());
+        MapState drawn = doc.mind().staging(b.graph());
         assertTrue(drawn.graph().contains("x"));
         assertTrue(drawn.positions().containsKey("x"), "a staged node is placed for drawing");
         assertEquals(doc.mind().positions().get("a"), drawn.positions().get("a"), "the map's nodes stay put");
@@ -411,7 +425,7 @@ class UiTest {
         assertFalse(news.contains("node c"), "only what was added: " + news);
 
         dev.vexelray.maistro.archive.Conversation saved = dev.vexelray.maistro.archive.ConversationCodec.decode(
-                dev.vexelray.maistro.archive.ConversationCodec.encode(Archive.conversation(doc)));
+                dev.vexelray.maistro.archive.ConversationCodec.encode(doc.session().saved(System.currentTimeMillis())));
         assertEquals(doc.main().news(), saved.news(), "what main is still to be told is kept");
         assertFalse(merge("b1"), "it is not there to merge twice");
         assertFalse(merge(Doc.MAIN));
@@ -437,13 +451,13 @@ class UiTest {
                 "Hm.\n\n```maistro-map\nnode x \"Xi\"\n```", ""));
         feed("b1", result(true, 0.5, 1));
         dev.vexelray.maistro.archive.Conversation saved = dev.vexelray.maistro.archive.ConversationCodec.decode(
-                dev.vexelray.maistro.archive.ConversationCodec.encode(Archive.conversation(wiring.model().doc())));
+                dev.vexelray.maistro.archive.ConversationCodec.encode(wiring.model().doc().session().saved(System.currentTimeMillis())));
         assertEquals(1, saved.branches().size());
 
         assertTrue(restart());
         assertTrue(resume(saved));
         Doc doc = wiring.model().doc();
-        Doc.Strand b = doc.strand("b1").orElseThrow();
+        Strand b = doc.strand("b1").orElseThrow();
         assertEquals("a", b.from());
         assertEquals("sess-b1", b.agent().sessionId());
         assertTrue(b.graph().contains("x"));
@@ -509,31 +523,32 @@ class UiTest {
                 ```
                 """;
         feed(Doc.MAIN, new AgentEvent.AssistantText("m1", reply, ""));
-        Doc.Mind before = wiring.model().doc().mind();
-        assertEquals("", before.anchor(), "the agent's focus is not the human's pick");
+        MapState before = wiring.model().doc().mind();
+        assertEquals("", wiring.model().doc().anchor(), "the agent's focus is not the human's pick");
 
         wiring.model().pick("surprise");
-        Doc.Mind after = wiring.model().doc().mind();
+        MapState after = wiring.model().doc().mind();
         assertEquals("surprise", after.graph().focus().orElseThrow());
-        assertEquals("surprise", after.anchor());
+        assertEquals("surprise", wiring.model().doc().anchor());
         assertEquals(before.positions(), after.positions(), "nothing moved");
 
         wiring.model().pick("no-such-node");
         assertEquals(after, wiring.model().doc().mind());
 
         wiring.model().unanchor();
-        assertEquals("", wiring.model().doc().mind().anchor());
+        assertEquals("", wiring.model().doc().anchor());
         assertEquals("surprise", wiring.model().doc().mind().graph().focus().orElseThrow(), "the focus stays");
     }
 
     @Test
     void anAnchorIsUsedOnceAndGoesWithItsNode() {
         MapGraph graph = MapGraph.EMPTY.withNode(Node.of("a", "KV cache", 1)).withNode(Node.of("b", "Other", 1));
-        Doc.Mind picked = Doc.Mind.EMPTY.with(graph).picked("a");
+        Doc picked = Doc.initial().withMind(m -> m.with(graph)).picked("a");
         assertEquals("KV cache", picked.anchorNode().orElseThrow().label());
         assertEquals("", picked.unanchored().anchor(), "a message written lets it go");
-        assertEquals("a", picked.with(graph.withNode(Node.of("c", "New", 2))).anchor(), "a growing map keeps it");
-        assertEquals("", picked.with(graph.carve("a", "wrong", 2)).anchor(), "a carve takes it");
+        assertEquals("a", picked.withMind(m -> m.with(graph.withNode(Node.of("c", "New", 2)))).anchor(),
+                "a growing map keeps it");
+        assertEquals("", picked.withMind(m -> m.with(graph.carve("a", "wrong", 2))).anchor(), "a carve takes it");
     }
 
     @Test
@@ -611,7 +626,7 @@ class UiTest {
     @Test
     void aMessageSavedWhileHeldIsNotHeldWhenResumed() {
         send("hello");
-        dev.vexelray.maistro.archive.Conversation saved = Archive.conversation(wiring.model().doc());
+        dev.vexelray.maistro.archive.Conversation saved = wiring.model().doc().session().saved(System.currentTimeMillis());
         assertTrue(restart());
         assertTrue(resume(saved));
         assertTrue(wiring.model().doc().transcript().last().chips().isEmpty());

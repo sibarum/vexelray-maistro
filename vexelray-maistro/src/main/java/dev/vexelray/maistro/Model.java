@@ -54,12 +54,12 @@ final class Model {
 
     /** The human picked a node of the mind map: focus it, and start the next message from it. */
     void pick(String nodeId) {
-        change(d -> d.withMind(m -> m.picked(nodeId)));
+        change(d -> d.picked(nodeId));
     }
 
     /** The next message starts from nowhere in particular. */
     void unanchor() {
-        change(d -> d.withMind(Doc.Mind::unanchored));
+        change(d -> d.unanchored());
     }
 
     /** Say something on the status line. */

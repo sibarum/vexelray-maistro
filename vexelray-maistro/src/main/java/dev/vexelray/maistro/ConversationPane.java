@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
@@ -389,10 +390,10 @@ final class ConversationPane {
     }
 
     /** Bring the strand bar up to {@code all}, with {@code shown} on screen. Rebuilt only when what it says changes. */
-    synchronized void showStrands(List<Doc.Strand> all, String shown) {
+    synchronized void showStrands(List<Strand> all, String shown) {
         shownStrand = shown;
         List<String> says = new ArrayList<>();
-        for (Doc.Strand s : all) {
+        for (Strand s : all) {
             says.add(s.id() + "|" + strandTitle(s) + "|" + s.id().equals(shown));
         }
         if (!says.equals(strandSays)) {
@@ -404,7 +405,7 @@ final class ConversationPane {
             strandNodes.clear();
             strandPresses.forEach(Subscription::close);
             strandPresses.clear();
-            for (Doc.Strand s : all) {
+            for (Strand s : all) {
                 String id = s.id();
                 Button b = new Button(gui, strandTitle(s))
                         .kind(id.equals(shown) ? Button.Kind.PRIMARY : Button.Kind.GHOST);
@@ -420,7 +421,7 @@ final class ConversationPane {
     }
 
     /** {@code Main}, or {@code Branch · <node label>}, with a dot while its agent works. */
-    static String strandTitle(Doc.Strand s) {
+    static String strandTitle(Strand s) {
         return (s.isMain() ? "Main" : "Branch · " + s.label()) + (s.busy() ? " •" : "");
     }
 

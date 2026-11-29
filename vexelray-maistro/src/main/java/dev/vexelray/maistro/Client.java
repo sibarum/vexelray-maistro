@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.maistro.agent.AgentProcess;
 import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.AuthLogin;
@@ -151,8 +152,8 @@ final class Client implements AutoCloseable {
     void send(String text) {
         AtomicReference<Down.Say> say = new AtomicReference<>();
         model.change(d -> {
-            Doc.Strand s = d.shown();
-            Optional<Node> from = d.mind().anchorNode();
+            Strand s = d.shown();
+            Optional<Node> from = d.anchorNode();
             String body = from.map(n -> fromNode(d.mind().graph(), n, text)).orElse(text);
             if (!s.news().isEmpty()) {
                 body = String.join("\n\n", s.news()) + "\n\n" + body;
@@ -165,7 +166,7 @@ final class Client implements AutoCloseable {
                 chips.add("told · " + n + (n == 1 ? " merged branch" : " merged branches"));
             }
             say.set(new Down.Say(s.id(), text, prompt, chips, s.news().size()));
-            return d.withMind(Doc.Mind::unanchored);
+            return d.unanchored();
         });
         down(Wire.SAY, say.get());
     }
@@ -216,7 +217,7 @@ final class Client implements AutoCloseable {
      * @return whether the merge was asked for
      */
     boolean merge(String id) {
-        Optional<Doc.Strand> b = model.doc().strand(id).filter(s -> !s.isMain());
+        Optional<Strand> b = model.doc().strand(id).filter(s -> !s.isMain());
         if (b.isEmpty()) {
             return false;
         }
@@ -415,7 +416,7 @@ final class Client implements AutoCloseable {
      * What a branch's agent is told before its first message: what a branch is, the map it was given, and that what
      * it adds is kept apart until the human merges it. It is told nothing of the conversation that grew the map.
      */
-    static String branchStart(Doc.Strand branch, String text) {
+    static String branchStart(Strand branch, String text) {
         return "You are a branch of a larger conversation, started at the map node \"" + branch.label() + "\" ("
                 + branch.from() + "). You see only this part of its map, not the conversation that grew it:\n\n"
                 + MapProtocol.render(branch.graph())

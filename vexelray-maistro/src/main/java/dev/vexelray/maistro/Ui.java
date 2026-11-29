@@ -92,7 +92,7 @@ final class Ui {
         conversation.show(doc.transcript());
         conversation.showLibrary(doc.library());
         conversation.showAccount(doc.account());
-        conversation.showAnchor(doc.mind().anchorNode().map(dev.vexelray.maistro.map.Node::shownLabel).orElse(""));
+        conversation.showAnchor(doc.anchorNode().map(dev.vexelray.maistro.map.Node::shownLabel).orElse(""));
         context.show(doc.agent());
         context.showTotals(doc.totals(), doc.strands().size());
         context.show(doc.mind().graph());

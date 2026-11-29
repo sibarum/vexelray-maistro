@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.AgentInfo;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
@@ -81,9 +82,9 @@ final class ContextPane {
                         section("VECTOR INDEX", note("Not connected yet.")),
                         section("SESSION GRAPH", note("Not connected yet.")));
         gui.landmark(Landmarks.CONTEXT, root);
-        show(Doc.AgentInfo.NONE);
+        show(AgentInfo.NONE);
         show(MapGraph.EMPTY);
-        showTotals(Doc.AgentInfo.NONE, 1);
+        showTotals(AgentInfo.NONE, 1);
     }
 
     Node node() {
@@ -91,7 +92,7 @@ final class ContextPane {
     }
 
     /** Write the session's readouts. */
-    void show(Doc.AgentInfo info) {
+    void show(AgentInfo info) {
         model.text(orDash(info.model()));
         session.text(info.sessionId().isEmpty() ? "-" : shortId(info.sessionId()));
         folder.text(tail(info.cwd()));
@@ -106,7 +107,7 @@ final class ContextPane {
     }
 
     /** The cost of every strand together; shown only when there is more than the main one. */
-    void showTotals(Doc.AgentInfo totals, int strands) {
+    void showTotals(AgentInfo totals, int strands) {
         all.text(String.format(Locale.ROOT, "$%.4f in %d strands", totals.costUsd(), strands));
         allRow.visible(strands > 1);
     }

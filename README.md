@@ -134,20 +134,21 @@ Read these in this order.
 | File | What belongs in it |
 | --- | --- |
 | `Recipes.java` | **what this application builds.** One `@Provides` method per part; `MaistroAppWiring`, which builds them in order, is generated from it while the project compiles. A part's phase is the latest phase of anything it takes, so there is none to declare. New parts go here. |
-| `Doc.java`, `Model.java` | the session: its strands (the main one and each branch, with its transcript, what its agent is doing and its readouts), which panes are up and the mind map, as one immutable value changed only by functions of the current value, committed through atchung's `State`. |
+| `Doc.java`, `Model.java` | everything the window knows, as one immutable value changed only by functions of the current value, committed through atchung's `State`: the session it folds (`session/SessionState`), and what is the window's own (the strand on screen, the node picked, the panes, the account, the saved list, the status line). |
 | `Client.java`, `Fold.java` | the window's side of the session: `Client` sends the session host the human's commands (what a message is sent with is worked out here) and checks the account; `Fold` turns each event the host sends into one commit to the model. |
-| `Archive.java` | every conversation kept, one JSON file each under `~/.maistro/conversations/`, written by a job (`WriteConversation`) when a turn ends and once more as the application closes. |
+| `Archive.java` | the saved conversations as the window reads them for Ctrl+O, one JSON file each under `~/.maistro/conversations/`. The session host writes them (`host/Keeper`), never the window. |
 | `Ui.java` and its panes | the window: `PaneRail`, `ConversationPane`, `MapPane`, `ContextPane`. Hold no state; `show(Doc)` writes everything derived from the session. |
 | `Actions.java` | every command and its chord. |
 | `Session.java` | what comes back next time (the panes), in the framework's one settings store. |
 | `Motion.java` | the one tempo every widget moves at, on the framework's clock. |
 | `host/` | **no `Gui`:** the session host (docs/sessions.md): a Claude Code process per strand (a `Lane`) and the tools they reach, each of their events sent as a numbered `Up` event. `HostServer` puts it on an elektro-Q conduit. By default it is a process of its own (`HostProcess`: the same program with `--session-host`, started detached through a short-lived hop so it outlives the window, found again by `HostDiscovery`'s `host.info` and `host.lock` in `~/.maistro/sessions/<id>/`, on a Unix-domain socket or loopback TCP), which `RemoteHost` finds or starts before the window opens; a window attaches only to a host started with its own launch options, and a host with no window and nothing working for ten minutes ends itself. `--host=local` keeps it in the window's process, on the in-VM transport, as the headless tests do. Its log is `maistro-host.log`, beside the window's. |
+| `session/` | **no `Gui`:** the session as one value (`SessionState`: its strands, the map, which conversation it is), the fold of the host's events into it (`SessionFold`), shared by the host and every window, and its snapshot (`SessionCodec`). |
 | `wire/` | **no `Gui`:** what the host and its clients say to each other, as intrabuf records: `Down` commands, `Up` events, and `Wire`'s types and registry. |
 | `agent/` | **no `Gui`:** finding the CLI, its stream-json protocol as typed events, a strict JSON reader, the process. |
 | `tools/` | **no `Gui`:** the tools Maistro gives the agent, one MCP server per toolset in this process, which the CLI reaches over its own pipes: `maistro`, the read-only ones that look at the other running VexelRay applications through their automation sockets, and `maistro-fs` (`tools/files/`), which reads files and folders (`stat`, `list`, `tree`, `read`, `search`) with structured results and declared encodings. |
 | `map/` | **no `Gui`:** the concept graph as a value, the `maistro-map` block format and its parser, a deterministic layout that keeps old nodes still. |
 | `chat/` | **no `Gui`:** the transcript and its turns. |
-| `archive/` | **no `Gui`:** a conversation as it is kept, and its JSON, written field by field. |
+| `archive/` | **no `Gui`:** a conversation as it is kept, and its JSON, written field by field, and the folder of them (`ConversationFiles`). |
 | `text/Markdown.java` | **no `Gui`:** Markdown as spans, for the agent's replies. |
 
 `Maistro.java` is the entry point and the constants, and nothing else. The application edge — input, the

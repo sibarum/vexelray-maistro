@@ -1,5 +1,7 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.session.MapState;
+import dev.vexelray.maistro.session.Strand;
 import dev.vexelray.canvas.Color;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
@@ -26,7 +28,7 @@ import java.util.function.Consumer;
  *
  * <h2>A picture on a box</h2>
  *
- * <p>The graph and where each node sits are the session's ({@link Doc.Mind}); this only draws them, as one
+ * <p>The graph and where each node sits are the session's ({@link MapState}); this only draws them, as one
  * {@code Picture} on the stage: edges in teal, nodes as labelled boxes, the last turn's nodes outlined in amber
  * ("from last turn"), and the focus filled in amber. The layout's units are scaled to fit the stage, no larger than
  * life, and centred.
@@ -45,7 +47,7 @@ import java.util.function.Consumer;
  */
 final class MapPane {
 
-    /** The label's size in layout units, at a scale of one: matches {@link Doc.Mind#CHAR}'s estimate. */
+    /** The label's size in layout units, at a scale of one: matches {@link MapState#CHAR}'s estimate. */
     private static final double LABEL = 13;
 
     private final Gui gui;
@@ -62,7 +64,7 @@ final class MapPane {
     private final Color onAmber;
 
     /** What is drawn: the map, with a branch's staged nodes on it when a branch is shown. */
-    private Doc.Mind mind = Doc.Mind.EMPTY;
+    private MapState mind = MapState.EMPTY;
     /** The map itself, without anything staged: what is clickable, and what "from the last turn" means. */
     private MapGraph committed = MapGraph.EMPTY;
     private float width;
@@ -115,8 +117,8 @@ final class MapPane {
      * already drawn. Staged nodes are outlined in teal and not filled, their links dashed, and they are not
      * clickable: they are not part of the map until the branch is merged.
      */
-    synchronized void show(Doc.Mind main, Doc.Strand shown) {
-        Doc.Mind next = shown.isMain() ? main : main.staging(shown.graph());
+    synchronized void show(MapState main, Strand shown) {
+        MapState next = shown.isMain() ? main : main.staging(shown.graph());
         if (next.equals(mind) && main.graph().equals(committed)) {
             return;
         }
@@ -142,7 +144,7 @@ final class MapPane {
             forgetTargetsNotIn(committed);
             return;
         }
-        Layout.Box fit = Layout.fit(mind.positions(), graph, Doc.Mind::size);
+        Layout.Box fit = Layout.fit(mind.positions(), graph, MapState::size);
         double scale = Math.min(1.25, fit.scaleToFit(width, height, 32));
         double cx = width / 2.0 - fit.centre().x() * scale;
         double cy = height / 2.0 - fit.centre().y() * scale;
@@ -177,7 +179,7 @@ final class MapPane {
             if (p == null) {
                 continue;
             }
-            Layout.Size size = Doc.Mind.size(n);
+            Layout.Size size = MapState.size(n);
             double w = size.width() * scale;
             double h = size.height() * scale;
             double x = cx + p.x() * scale - w / 2;
@@ -187,7 +189,7 @@ final class MapPane {
                 // Filled with the stage, so a link stops at its edge as it does at a real node's.
                 sketch.tag("staged").fill(x, y, w, h, h / 2, onAmber)
                         .outline(x, y, w, h, h / 2, Math.max(1, 1.5 * scale), Look.SETTLED);
-                sketch.tag("label").text(n.shownLabel(), x + Doc.Mind.PAD / 2 * scale, y + h / 2 + text * 0.35,
+                sketch.tag("label").text(n.shownLabel(), x + MapState.PAD / 2 * scale, y + h / 2 + text * 0.35,
                         text, dim);
                 continue;
             }
@@ -197,7 +199,7 @@ final class MapPane {
             if (fresh.contains(n.id()) && !focused) {
                 sketch.tag("fresh").outline(x, y, w, h, h / 2, Math.max(1, 1.5 * scale), amber);
             }
-            sketch.tag("label").text(n.shownLabel(), x + Doc.Mind.PAD / 2 * scale, y + h / 2 + text * 0.35, text,
+            sketch.tag("label").text(n.shownLabel(), x + MapState.PAD / 2 * scale, y + h / 2 + text * 0.35, text,
                     focused ? onAmber : fresh.contains(n.id()) ? ink : dim);
         }
         layer.picture(sketch.picture());

@@ -1,7 +1,7 @@
 # Sessions: a host per conversation, its assets and its data
 
-Agreed in outline on 2026-11-28. Slice 1, the split in one process, and slice 2a, the host as its own process, are
-built; the rest is not. It sits under [design.md](design.md), whose
+Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
+keeping the conversation and sending a snapshot. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -87,7 +87,8 @@ ask opened or settled, the account lost, the assets or data changed, the host st
 last number it saw and gets what it missed, or a fresh snapshot if the host has let that much go.
 
 **What is folded where.** The host keeps the log; each client folds it into what it shows, with the same pure code
-(`chat/`, `map/`), so a thin client builds the same map from the same events. The model of the window keeps its
+(`chat/`, `map/`, and since slice 2b `session/SessionFold`, which the host folds its own log with too), so a
+thin client builds the same map from the same events. The model of the window keeps its
 shape for a conversation, and gains one thing: each conversation's connection, *starting*, *attached*, *paused* or
 *gone*.
 
@@ -246,8 +247,8 @@ require:
    it settled that this page did not: the host names branches; a message carries how many news items it told, so
    a merge landing while it is written is not lost; a `Turn` carries its tool call's id and its ask's id, so the
    host never needs a turn number; `Sync` is a barrier a test (and later a reattaching window) waits on; the event
-   log is let go at each new or resumed conversation. The archive and the account check stay in the window for
-   now.
+   log is let go at each new or resumed conversation. The archive and the account check stayed in the window then;
+   the archive moved into the host in slice 2b.
 2. **The host as its own process**, over a Unix-domain socket: started detached, found by its discovery file,
    attached to, detached from. Closing the window leaves the agent working; opening it again shows where it got to.
    *2a built 2026-11-28.* `host/HostProcess` (the `--session-host` mode and its hop), `RemoteHost` (found or started,
@@ -259,8 +260,17 @@ require:
    3 nothing else would ever end one; and `--host=local` keeps the host in the window's process, for the headless
    tests and for the UI checks that need a fresh conversation each run. The window still blocks until a new host
    is up (half a second on a JVM), and a window that loses its host only says so; both are slice 3's.
-   *2b, not built:* the archive moves into the host (saved conversations become session folders), and a window
-   attaching late is sent the conversation as it stands rather than every event since it began.
+   *2b built 2026-11-28.* The session's state and its fold moved out of the window into `session/` (`SessionState`,
+   `SessionFold`, `SessionCodec`), and the host folds its own events with the same code the window does, so the two
+   agree on the session by construction; `Doc` keeps only what is the window's (which strand it shows, the node
+   picked, panes, account, status). A window attaching from nothing is sent one `Up.Snapshot` (the session, live
+   state and open asks included) and then live events; the host keeps only the last thousand events, for slice 3's
+   reattach from a number. The host writes the conversation (`host/Keeper`) each time the session comes to rest and
+   once more as it ends, on a writer thread of its own; the window only lists and reads them. Things it settled
+   that this page did not: saved conversations stay `~/.maistro/conversations/<id>.json`, in the same format, until
+   slice 3 gives each conversation a host of its own and its folder (a host still carries several conversations in a
+   row, Ctrl+N and Resume switching inside it); and a new conversation is named by the host (`Restarted` carries its
+   id), so the host and every window file it alike.
 3. **Stop, paused and Resume**, from the window and from the icon, and a host that died found and shown as paused.
 4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.

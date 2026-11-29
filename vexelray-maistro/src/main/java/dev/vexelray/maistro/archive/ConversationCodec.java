@@ -64,7 +64,7 @@ public final class ConversationCodec {
                 .toJson();
     }
 
-    private static List<String> strings(JsonValue v) {
+    public static List<String> strings(JsonValue v) {
         List<String> out = new ArrayList<>();
         for (JsonValue s : v.items()) {
             out.add(s.asString());
@@ -72,7 +72,7 @@ public final class ConversationCodec {
         return out;
     }
 
-    private static JsonValue agent(Conversation.Agent a) {
+    public static JsonValue agent(Conversation.Agent a) {
         return JsonValue.Obj.builder()
                 .put("sessionId", a.sessionId())
                 .put("model", a.model())
@@ -84,7 +84,7 @@ public final class ConversationCodec {
                 .build();
     }
 
-    private static Conversation.Agent agent(JsonValue a) {
+    public static Conversation.Agent agent(JsonValue a) {
         return new Conversation.Agent(a.get("sessionId").asString(), a.get("model").asString(),
                 a.get("cwd").asString(), a.get("costUsd").asDouble(0), (int) a.get("turns").asLong(0),
                 a.get("inputTokens").asLong(0), a.get("outputTokens").asLong(0));
@@ -121,17 +121,32 @@ public final class ConversationCodec {
     // ---- the transcript -----------------------------------------------------------------------------------------
 
     private static JsonValue transcript(Transcript t) {
+        return transcript(t, false);
+    }
+
+    /**
+     * {@code t} as JSON. {@code live} also keeps what only a running session has: a turn still streaming, an ask still
+     * open, the offers under it and the ids an answer names ({@code session/SessionCodec}'s snapshot); a saved file
+     * has none of it.
+     */
+    public static JsonValue transcript(Transcript t, boolean live) {
         List<JsonValue> turns = new ArrayList<>(t.size());
         for (Turn turn : t.turns()) {
-            turns.add(JsonValue.Obj.builder()
+            JsonValue.Obj.Builder b = JsonValue.Obj.builder()
                     .put("id", turn.id())
                     .put("who", turn.who().name())
                     .put("title", turn.title())
                     .put("text", turn.text())
                     .put("failed", turn.failed())
                     .put("chips", JsonValue.Arr.ofStrings(turn.chips()))
-                    .put("ask", turn.ask().name())
-                    .build());
+                    .put("ask", turn.ask().name());
+            if (live) {
+                b.put("live", turn.live())
+                        .put("offers", JsonValue.Arr.ofStrings(turn.offers()))
+                        .put("toolUseId", turn.toolUseId())
+                        .put("askId", turn.askId());
+            }
+            turns.add(b.build());
         }
         return JsonValue.Obj.builder()
                 .put("nextId", t.nextId())
@@ -140,6 +155,11 @@ public final class ConversationCodec {
     }
 
     private static Transcript transcript(JsonValue v) {
+        return transcript(v, false);
+    }
+
+    /** A transcript read back; {@code live} as {@link #transcript(Transcript, boolean)} wrote it. */
+    public static Transcript transcript(JsonValue v, boolean live) {
         List<Turn> turns = new ArrayList<>();
         long highest = 0;
         for (JsonValue t : v.get("turns").items()) {
@@ -149,9 +169,15 @@ public final class ConversationCodec {
                 chips.add(c.asString());
             }
             Turn.Ask ask = ask(t.get("ask").asString());
-            turns.add(new Turn(id, who(t.get("who").asString()), t.get("title").asString(), t.get("text").asString(),
-                    false, t.get("failed").asBool(false), chips, ask == Turn.Ask.PENDING ? Turn.Ask.LAPSED : ask,
-                    List.of()));
+            if (live) {
+                turns.add(new Turn(id, who(t.get("who").asString()), t.get("title").asString(),
+                        t.get("text").asString(), t.get("live").asBool(false), t.get("failed").asBool(false), chips,
+                        ask, strings(t.get("offers")), t.get("toolUseId").asString(), t.get("askId").asString()));
+            } else {
+                turns.add(new Turn(id, who(t.get("who").asString()), t.get("title").asString(),
+                        t.get("text").asString(), false, t.get("failed").asBool(false), chips,
+                        ask == Turn.Ask.PENDING ? Turn.Ask.LAPSED : ask, List.of()));
+            }
             highest = Math.max(highest, id);
         }
         // Never hand out an id a saved turn has, whatever the file says.
@@ -178,7 +204,7 @@ public final class ConversationCodec {
 
     // ---- the map --------------------------------------------------------------------------------------------------
 
-    private static JsonValue map(MapGraph g, Map<String, Layout.Point> positions, int turn) {
+    public static JsonValue map(MapGraph g, Map<String, Layout.Point> positions, int turn) {
         List<JsonValue> nodes = new ArrayList<>();
         for (Node n : g.nodes()) {
             nodes.add(JsonValue.Obj.builder()
@@ -218,7 +244,7 @@ public final class ConversationCodec {
                 .build();
     }
 
-    private static MapGraph graph(JsonValue m) {
+    public static MapGraph graph(JsonValue m) {
         MapGraph g = MapGraph.EMPTY;
         for (JsonValue n : m.get("nodes").items()) {
             try {
@@ -248,7 +274,7 @@ public final class ConversationCodec {
         return focus.isEmpty() ? g : g.focus(focus);
     }
 
-    private static Map<String, Layout.Point> positions(JsonValue v) {
+    public static Map<String, Layout.Point> positions(JsonValue v) {
         Map<String, Layout.Point> out = new LinkedHashMap<>();
         v.members().forEach((id, p) -> {
             if (p.size() == 2) {

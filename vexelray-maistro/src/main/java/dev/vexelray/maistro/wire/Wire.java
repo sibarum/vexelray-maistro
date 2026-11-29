@@ -75,6 +75,8 @@ public final class Wire {
             MessageType.of(Up_RestartedIntrabuf.CODEC, Up.Restarted.class);
     public static final MessageType<Up.Resumed> RESUMED = MessageType.of(Up_ResumedIntrabuf.CODEC, Up.Resumed.class);
     public static final MessageType<Up.Status> STATUS = MessageType.of(Up_StatusIntrabuf.CODEC, Up.Status.class);
+    public static final MessageType<Up.Snapshot> SNAPSHOT =
+            MessageType.of(Up_SnapshotIntrabuf.CODEC, Up.Snapshot.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
@@ -82,7 +84,7 @@ public final class Wire {
             RESTART, RESUME,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
-            ABANDONED, RESTARTED, RESUMED, STATUS);
+            ABANDONED, RESTARTED, RESUMED, STATUS, SNAPSHOT);
 
     /** A registry holding every session message type. */
     public static MessageRegistry registry() {

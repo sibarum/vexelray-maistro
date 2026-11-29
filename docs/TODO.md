@@ -10,10 +10,9 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 2b ([sessions.md](sessions.md)): the archive moves into the host (saved conversations become
-      session folders), and the host's event log, kept whole since the last new conversation, needs a snapshot to
-      start a late client from rather than every text delta since. Until then a host that ends itself after ten
-      idle minutes keeps nothing the window did not already save.
+- [ ] Saved conversations become session folders, with one host per conversation (slice 3's Resume starting a host
+      on its folder). Until then they are `~/.maistro/conversations/<id>.json`, written by the host, and one host
+      carries every conversation its window switches to.
 - [ ] The window blocks before it opens while a new session host starts (about half a second on a JVM, up to
       `RemoteHost.START_WAIT`), and a window that loses its host only says so on the status line. Both go with
       slice 3's *starting* and *paused* states. A host that cannot be started falls back into the window's process.
@@ -51,8 +50,8 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 - [ ] Conversations, later: delete, rename, search, and Claude Code sessions started outside Maistro. A click on a
       row resumes through `onRowClicked`, which no script exercises yet (`resume.txt` uses Enter): rows are
       landmarked by id, which a script cannot know in advance.
-- [ ] See `Archive.close()` save a conversation left mid-turn in a real shutdown. It is unit-tested, but a script
-      cannot close the window (framework-notes FN-7).
+- [ ] See the session host save a conversation left mid-turn as it ends (`Keeper.close`, from its idle end or a
+      shutdown signal). It is unit-tested; no check ends a host mid-turn yet.
 
 ## Later
 

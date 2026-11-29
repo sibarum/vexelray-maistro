@@ -160,9 +160,13 @@ public final class Up {
     public record Abandoned(long seq, @Field(nonNull = true) String strand) implements Event {
     }
 
-    /** A new conversation started: nothing said, no map. Every event before this one is let go. */
+    /**
+     * A new conversation started: nothing said, no map. {@code id} and {@code started} are its own, made by the host,
+     * so every window and the host name it alike. Every event before this one is let go.
+     */
     @IntrabufMessage(name = "maistro.Restarted", id = 2118, compat = Compat.BACKWARD)
-    public record Restarted(long seq, @Field(nonNull = true) String strand) implements Event {
+    public record Restarted(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String id,
+                            long started) implements Event {
     }
 
     /**
@@ -177,6 +181,16 @@ public final class Up {
     /** A word for the status line: why a command was refused, or what it did. */
     @IntrabufMessage(name = "maistro.Status", id = 2120, compat = Compat.BACKWARD)
     public record Status(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String text)
+            implements Event {
+    }
+
+    /**
+     * The session as the host has it now, in {@code SessionCodec}'s JSON, live state and all: what a window attaching
+     * is sent in place of every event since the conversation began. Its {@code seq} is the newest event it includes;
+     * the events after it follow. Never kept in the host's log.
+     */
+    @IntrabufMessage(name = "maistro.Snapshot", id = 2121, compat = Compat.BACKWARD)
+    public record Snapshot(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String state)
             implements Event {
     }
 }

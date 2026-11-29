@@ -1,0 +1,143 @@
+package dev.vexelray.maistro.session;
+
+import dev.vexelray.maistro.archive.Conversation;
+import dev.vexelray.maistro.map.MapGraph;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.UnaryOperator;
+
+/**
+ * A session's conversation as one immutable value: which conversation it is, its strands, and the main map. What the
+ * session host keeps, saves and sends a window that attaches ({@link SessionCodec}), and what every window folds the
+ * host's events into ({@link SessionFold}), with the same code on both sides (docs/sessions.md, <i>What is folded
+ * where</i>). What only a window has (which strand it shows, the node it picked, its panes) is not here.
+ *
+ * @param meta    which conversation this is: its id, title and when it started
+ * @param strands the main strand, first, then each branch, in the order they were started
+ * @param map     the main map
+ */
+public record SessionState(Meta meta, List<Strand> strands, MapState map) {
+
+    /** The main strand's id. */
+    public static final String MAIN = "main";
+
+    public SessionState {
+        strands = List.copyOf(strands);
+    }
+
+    /** A new conversation, started at {@code now}: nothing said, no map, no agent. */
+    public static SessionState startingAt(long now) {
+        return new SessionState(Meta.startingAt(now), List.of(Strand.MAIN_EMPTY), MapState.EMPTY);
+    }
+
+    /**
+     * Conversation {@code c}, as it was saved. The agents are not running; each strand's next message starts its
+     * agent with {@code --resume}. A message saved while it was held back is not held any more (nothing is keeping
+     * it), so it loses that chip.
+     */
+    public static SessionState resumed(Conversation c) {
+        List<Strand> next = new ArrayList<>();
+        next.add(new Strand(MAIN, "", "Main", c.transcript().without(SessionFold.HELD), "not started", false,
+                AgentInfo.of(c.agent()), MapGraph.EMPTY, c.news()));
+        for (Conversation.Branch b : c.branches()) {
+            next.add(new Strand(b.id(), b.from(), b.label(), b.transcript().without(SessionFold.HELD), "not started",
+                    false, AgentInfo.of(b.agent()), b.graph(), List.of()));
+        }
+        return new SessionState(new Meta(c.id(), c.title(), c.started()), next,
+                new MapState(c.graph(), c.positions(), c.mindTurn()));
+    }
+
+    /** As it is saved at {@code savedAt}: what is still streaming loads as finished, an open ask as lapsed. */
+    public Conversation saved(long savedAt) {
+        List<Conversation.Branch> branches = new ArrayList<>();
+        for (Strand s : strands) {
+            if (!s.isMain()) {
+                branches.add(new Conversation.Branch(s.id(), s.from(), s.label(), s.agent().saved(), s.transcript(),
+                        s.graph()));
+            }
+        }
+        Strand main = main();
+        return new Conversation(meta.id(), meta.title(), meta.started(), savedAt, main.agent().saved(),
+                main.transcript(), map.graph(), map.positions(), map.turn(), branches, main.news());
+    }
+
+    /** Whether anything has been said in any strand: a conversation with nothing said is not saved. */
+    public boolean saidAnything() {
+        for (Strand s : strands) {
+            if (s.transcript().size() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Strand main() {
+        return strands.getFirst();
+    }
+
+    /** The strand with {@code id}, if it is still there. */
+    public Optional<Strand> strand(String id) {
+        for (Strand s : strands) {
+            if (s.id().equals(id)) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Some strand's agent has a turn in progress. */
+    public boolean anyBusy() {
+        for (Strand s : strands) {
+            if (s.busy()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every strand's running totals, added up. */
+    public AgentInfo totals() {
+        AgentInfo sum = AgentInfo.NONE;
+        for (Strand s : strands) {
+            AgentInfo a = s.agent();
+            sum = sum.plus(a.costUsd(), a.turns(), a.inputTokens(), a.outputTokens());
+        }
+        return sum;
+    }
+
+    /** Change strand {@code id}; unchanged if it has gone (an event from a branch abandoned meanwhile). */
+    public SessionState withStrand(String id, UnaryOperator<Strand> change) {
+        List<Strand> next = new ArrayList<>(strands.size());
+        for (Strand s : strands) {
+            next.add(s.id().equals(id) ? change.apply(s) : s);
+        }
+        return new SessionState(meta, next, map);
+    }
+
+    /** Add a branch. */
+    public SessionState withBranch(Strand branch) {
+        List<Strand> next = new ArrayList<>(strands);
+        next.add(branch);
+        return new SessionState(meta, next, map);
+    }
+
+    /** Take branch {@code id} away, its staged map with it. Never the main strand. */
+    public SessionState withoutBranch(String id) {
+        if (id.equals(MAIN)) {
+            return this;
+        }
+        List<Strand> next = new ArrayList<>(strands);
+        next.removeIf(s -> s.id().equals(id));
+        return new SessionState(meta, next, map);
+    }
+
+    public SessionState withMap(UnaryOperator<MapState> change) {
+        return new SessionState(meta, strands, change.apply(map));
+    }
+
+    public SessionState withMeta(UnaryOperator<Meta> change) {
+        return new SessionState(change.apply(meta), strands, map);
+    }
+}

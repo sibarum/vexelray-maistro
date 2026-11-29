@@ -23,16 +23,6 @@ final class Work {
     private Work() {
     }
 
-    /** Write conversation {@code id} into {@code dir}, as {@code json}; the {@code number}th snapshot handed over. */
-    record Write(Path dir, String id, long number, String json) {
-        static final Topic<Write> TOPIC = Topic.edge(Write.class);
-    }
-
-    /** {@link Write} done; {@code problem} is empty, or why the file was not written. */
-    record Written(String id, long number, String problem) {
-        static final Topic<Written> TOPIC = Topic.edge(Written.class);
-    }
-
     /** Read every conversation in {@code dir}, for the list of saved ones. */
     record ListAll(Path dir) {
         static final Topic<ListAll> TOPIC = Topic.edge(ListAll.class);

@@ -36,8 +36,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>It listens on {@code host.sock} in its folder, then says so in {@link HostDiscovery}'s files, so a window that
  * finds it can always dial it. It ends itself once no window has been attached and no strand has been working for
  * {@link #IDLE} ({@code --idle=<seconds>} for a test): its icon and Stop are slice 3, and until then nothing else
- * would ever end a host nobody looks at. Ending it leaves nothing lost that a window did not already fold, since the
- * window is where the conversation is kept for now. Ended from outside (a shutdown signal), it ends its CLI processes
+ * would ever end a host nobody looks at. Ending it loses nothing: it saves the conversation as it
+ * ends ({@link Keeper}). Ended from outside (a shutdown signal), it ends its CLI processes and saves
  * on the way out.
  *
  * <h2>Threads</h2>
@@ -159,7 +159,8 @@ public final class HostProcess {
         Toolset tools = Tools.standard(app, launch.cwd(), dir.resolve("mcp.json"));
         HostServer server;
         try {
-            server = HostServer.listen(HostDiscovery.socket(dir), launch, tools);
+            server = HostServer.listen(HostDiscovery.socket(dir), launch, tools,
+                    AppHome.of(app).file("conversations"));
         } catch (RuntimeException e) {
             LOG.error("the session host for " + dir + " could not listen", e);
             tools.close();
