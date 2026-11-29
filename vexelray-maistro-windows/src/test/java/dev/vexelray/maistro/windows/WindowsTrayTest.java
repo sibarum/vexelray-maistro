@@ -68,6 +68,12 @@ class WindowsTrayTest {
     }
 
     @Test
+    void raisingAProcessWithNoWindowRaisesNothing() {
+        assertTrue(!new WindowsTray().raise(ProcessHandle.current().pid()), "this test JVM has no window to raise");
+        assertTrue(!new WindowsTray().raise(0), "nor has a process that is not one");
+    }
+
+    @Test
     void aTooltipIsCutToWhatTheNotificationAreaShows() {
         assertEquals("short", Tray.fit("short"));
         String cut = Tray.fit("y".repeat(300));

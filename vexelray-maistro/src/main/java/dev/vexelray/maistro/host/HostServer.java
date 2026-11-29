@@ -19,14 +19,9 @@ import sibarum.elektro.queue.transport.PeerListener;
 import sibarum.elektro.queue.DefaultConduit;
 import sibarum.elektro.queue.transport.Transport;
 import sibarum.elektro.queue.transport.local.LocalTransport;
-import sibarum.elektro.queue.transport.tcp.TcpTransport;
-import sibarum.elektro.queue.transport.uds.UdsTransport;
 import sibarum.probe.Log;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
@@ -167,21 +162,11 @@ public final class HostServer implements Events, SessionHost {
 
     private static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work,
                                      ExecutorService owned, Path folder) {
-        Path absolute = socket.toAbsolutePath();
-        if (Endpoint.fitsSocket(absolute)) {
-            try {
-                Files.createDirectories(absolute.getParent());
-            } catch (IOException e) {
-                throw new ElektroException("cannot create " + absolute.getParent() + ": " + e.getMessage(), e);
-            }
-            String endpoint = Endpoint.uds(absolute);
-            return open(UdsTransport.listening(absolute).sendTimeout(Endpoint.SEND_TIMEOUT), () -> endpoint, launch,
-                    toolset, work, owned, folder);
+        if (!Endpoint.fitsSocket(socket.toAbsolutePath())) {
+            LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", socket.toAbsolutePath());
         }
-        LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", absolute);
-        TcpTransport tcp = TcpTransport.listening(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
-                .sendTimeout(Endpoint.SEND_TIMEOUT);
-        return open(tcp, () -> Endpoint.tcp(tcp.boundPort()), launch, toolset, work, owned, folder);
+        Endpoint.Listening l = Endpoint.listening(socket);
+        return open(l.transport(), l.endpoint(), launch, toolset, work, owned, folder);
     }
 
     /** The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only then. */

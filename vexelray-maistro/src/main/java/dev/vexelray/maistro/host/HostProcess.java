@@ -179,7 +179,7 @@ public final class HostProcess {
             System.exit(1);
             return;
         }
-        Tray.Icon icon = showIcon(dir, iconResource, launch, server);
+        Tray.Icon icon = showIcon(dir, iconResource, launch, server, AppHome.of(app).file("windows"));
         AtomicBoolean closed = new AtomicBoolean();
         Runnable end = () -> {
             if (closed.compareAndSet(false, true)) {
@@ -246,12 +246,13 @@ public final class HostProcess {
      * Show this host's icon in the notification area (docs/sessions.md, <i>The icon</i>): the conversation's title on
      * it, Open in Maistro and Stop in its menu. Where there is no icon, the host runs on without one and says so.
      */
-    private static Tray.Icon showIcon(Path dir, String iconResource, Launch launch, HostServer server) {
+    private static Tray.Icon showIcon(Path dir, String iconResource, Launch launch, HostServer server,
+                                      Path windows) {
         String conversation = dir.getFileName().toString();
         Tray.Icon icon;
         try {
             List<Tray.Item> menu = List.of(
-                    new Tray.Item(OPEN, () -> openWindow(conversation, launch)),
+                    new Tray.Item(OPEN, () -> openInMaistro(windows, conversation, launch)),
                     new Tray.Item(STOP, server::stop));
             icon = Tray.current().show(iconName(conversation), iconFile(dir, iconResource),
                     tooltip(server.state().meta().title()), menu);
@@ -285,10 +286,19 @@ public final class HostProcess {
     }
 
     /**
-     * Open in Maistro: start a window on this conversation, as this program with {@link #windowArguments}. A window
-     * already running is not told: a second one opens (docs/TODO.md).
+     * Open in Maistro (slice 4a): the newest window running with this launch is asked to show this conversation and
+     * brought to the front ({@link WindowInbox}); with none, a window is started on it, as this program with
+     * {@link #windowArguments}.
      */
-    private static void openWindow(String conversation, Launch launch) {
+    private static void openInMaistro(Path windows, String conversation, Launch launch) {
+        java.util.Optional<HostDiscovery.Entry> told = WindowInbox.show(windows, launch, conversation);
+        if (told.isPresent()) {
+            long pid = told.get().pid();
+            boolean raised = Tray.current().raise(pid);
+            LOG.info("asked the window running as pid {} to show {}{}", pid, conversation,
+                    raised ? ", and brought it to the front" : "; it could not be brought to the front");
+            return;
+        }
         try {
             List<String> command = new ArrayList<>(HostCommand.current());
             command.addAll(windowArguments(conversation, launch));
@@ -297,7 +307,7 @@ public final class HostProcess {
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
             p.getOutputStream().close();
-            LOG.info("opened a window on {} from the icon: pid {}", conversation, p.pid());
+            LOG.info("no window running: opened one on {} from the icon, pid {}", conversation, p.pid());
         } catch (IOException | RuntimeException e) {
             LOG.warn("could not open a window on " + conversation + " from the icon: " + e.getMessage());
         }

@@ -273,3 +273,28 @@ balloon notices), and no icon at all off Windows.
 What the framework could do: a public tray in vexelray-os, `Tray.show(name, icon, tooltip, items)` with a handle to
 change the tooltip and close it, independent of any window and of `BackgroundRun`, with the Linux (StatusNotifierItem)
 and macOS (NSStatusItem) answers beside the Windows one; `Win32Tray` would be its first user.
+
+## FN-17 · A window cannot bring itself to the front, and a second launch is not told to the first 🔬
+
+A session host's icon's Open in Maistro (docs/sessions.md, slice 4a) must show a conversation in the window already
+running, and bring it to the front. Two pieces were missing.
+
+The first is a channel to a running window. The framework has none: a second launch of an application starts a second
+window, and the automation socket is off unless asked for, and is for driving the window, not for the application's
+own messages. So Maistro gives each window an inbox of its own: a framework source (`ListenForHosts`) holding an
+elektro-Q conduit on a socket in `~/.maistro/windows/<pid>/`, found by the discovery files the hosts already use
+(`HostDiscovery.WINDOW`), hearing one message, `Inbox.Show`.
+
+The second is raising the window. `NativeWindow.focus()` does it, and `GuiApp.window()` returns it, but nothing a
+recipe or a view is given reaches either: no part may take the `Shell`, and `Gui` does not expose its window. And
+Windows gives the foreground only to the process the person last worked in, which at that moment is the host whose
+menu they chose from, not the window. So the host raises it (`Tray.raise(pid)`: `FindWindowExW` to the process's
+visible top-level window, `ShowWindow(SW_RESTORE)` if minimized, `SetForegroundWindow`), which is right for Windows'
+rule and wrong for the stack's layering.
+
+What it costs: an application's own socket, discovery files and wire to tell its running window something, and
+Win32 calls in another process to raise it.
+
+What the framework could do: a single-instance seam, where a second launch's arguments reach the running instance as
+a message (as `Relaunch` reaches a new one), and `focus()` on the main window reachable from a part, so a window
+raises itself when the process that has the foreground lets it (`AllowSetForegroundWindow`).

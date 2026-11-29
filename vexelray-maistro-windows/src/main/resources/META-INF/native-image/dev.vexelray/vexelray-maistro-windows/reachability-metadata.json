@@ -40,7 +40,11 @@
       { "returnType": "jint", "parameterTypes": ["void*", "jint", "jint", "jint", "jint", "void*", "void*"] },
       { "returnType": "void*", "parameterTypes": ["void*", "void*", "jint", "jint", "jint", "jint"] },
       { "returnType": "jint", "parameterTypes": ["jint"] },
-      { "returnType": "jint", "parameterTypes": ["jint", "void*"] }
+      { "returnType": "jint", "parameterTypes": ["jint", "void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*", "void*", "void*", "void*"] },
+      { "returnType": "jint", "parameterTypes": ["void*", "void*"] },
+      { "returnType": "void*", "parameterTypes": ["void*", "jint"] },
+      { "returnType": "jint", "parameterTypes": ["void*", "jint"] }
     ]
   }
 }

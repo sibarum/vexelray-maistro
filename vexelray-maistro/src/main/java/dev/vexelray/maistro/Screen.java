@@ -29,21 +29,27 @@ import sibarum.tactroller.api.Modifier;
 @dev.vexelray.framework.api.View
 final class Screen {
 
+    private static final sibarum.probe.Log LOG = sibarum.probe.Log.of("vexelray-maistro.inbox");
+
     private final Gui gui;
     private final Model model;
     private final Ui ui;
     private final Actions actions;
     private final Session session;
     private final Client client;
+    private final HostOpener hosts;
+    private final Sender<Work.OpenInbox> inboxes;
 
     Screen(Gui gui, Keymap keys, Model model, Ui ui, Actions actions, Session session, Client client,
-           Sender<Intent> intents) {
+           HostOpener hosts, Sender<Intent> intents, Sender<Work.OpenInbox> inboxes) {
         this.gui = gui;
         this.model = model;
         this.ui = ui;
         this.actions = actions;
         this.session = session;
         this.client = client;
+        this.hosts = hosts;
+        this.inboxes = inboxes;
         commands(keys, intents);
     }
 
@@ -124,12 +130,25 @@ final class Screen {
     }
 
     @Subscribe
+    public void showAsked(Work.ShowAsked asked) {
+        actions.showAsked(asked.conversation());
+    }
+
+    @Subscribe
+    public void inboxClosed(Work.InboxClosed closed) {
+        if (!closed.problem().isEmpty()) {
+            LOG.warn("this window's inbox is closed, so a host's icon opens another window: {}", closed.problem());
+        }
+    }
+
+    @Subscribe
     public void opened(WindowOpened opened) {
         if (!opened.main()) {
             return;
         }
         session.restore();
         client.openFirst();
+        hosts.inbox().ifPresent(inboxes::send);
         actions.checkAccount();
         ui.conversation().focusComposer();
     }

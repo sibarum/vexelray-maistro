@@ -128,6 +128,19 @@ final class Actions {
     }
 
     /**
+     * A session host's icon asked this window to show {@code conversation} (Open in Maistro): it does, closing the list
+     * if it is open, and puts the keyboard in the composer. The conversation on screen goes on in its host. Raising the
+     * window is the host's, which has the right to just then (framework-notes FN-17).
+     */
+    void showAsked(String conversation) {
+        if (model.doc().library().open()) {
+            model.change(d -> d.withLibrary(l -> Doc.Library.CLOSED));
+        }
+        client.openConversation(conversation);
+        ui.conversation().focusComposer();
+    }
+
+    /**
      * Show conversation {@code s}: attach to its host, or start one on its folder. The one on screen goes on in its
      * own host. Picking the one already on screen just closes the list.
      */

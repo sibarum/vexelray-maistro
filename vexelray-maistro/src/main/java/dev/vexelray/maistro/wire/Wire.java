@@ -85,6 +85,24 @@ public final class Wire {
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
             ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING);
 
+    // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
+
+    public static final MessageType<Inbox.Show> SHOW = MessageType.of(Inbox_ShowIntrabuf.CODEC, Inbox.Show.class);
+    public static final MessageType<Inbox.Showing> SHOWING =
+            MessageType.of(Inbox_ShowingIntrabuf.CODEC, Inbox.Showing.class);
+
+    /** Every inbox type: a test walks this to round-trip each one. */
+    public static final java.util.List<MessageType<?>> INBOX = java.util.List.of(SHOW, SHOWING);
+
+    /** A registry holding a window inbox's message types. */
+    public static MessageRegistry inboxRegistry() {
+        ArrayMessageRegistry r = new ArrayMessageRegistry();
+        for (MessageType<?> t : INBOX) {
+            r.register(t);
+        }
+        return r;
+    }
+
     /** A registry holding every session message type. */
     public static MessageRegistry registry() {
         ArrayMessageRegistry r = new ArrayMessageRegistry();

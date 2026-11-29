@@ -32,6 +32,14 @@ interface HostOpener extends AutoCloseable {
      */
     Optional<String> open(long attempt, String conversation);
 
+    /**
+     * This window's inbox, where hosts this opener's window attaches to ask it to show their conversation (slice 4a);
+     * empty where those hosts show no icon to ask from (in this process, or a test's).
+     */
+    default Optional<Work.OpenInbox> inbox() {
+        return Optional.empty();
+    }
+
     /** The window is closing: a host this opener runs in the window's process ends with it. */
     @Override
     default void close() {
@@ -46,15 +54,18 @@ interface HostOpener extends AutoCloseable {
         private final Sender<Work.OpenHost> opens;
         private final Path sessions;
         private final Path old;
+        private final Path windows;
         private final Launch launch;
 
         /**
-         * @param old where conversations were saved before session folders, moved into them before a host is opened
+         * @param old     where conversations were saved before session folders, moved into them before a host is opened
+         * @param windows where the windows' inboxes are found, this one's among them
          */
-        Processes(Sender<Work.OpenHost> opens, Path sessions, Path old, Launch launch) {
+        Processes(Sender<Work.OpenHost> opens, Path sessions, Path old, Path windows, Launch launch) {
             this.opens = opens;
             this.sessions = sessions;
             this.old = old;
+            this.windows = windows;
             this.launch = launch;
         }
 
@@ -62,6 +73,11 @@ interface HostOpener extends AutoCloseable {
         public Optional<String> open(long attempt, String conversation) {
             opens.send(new Work.OpenHost(attempt, sessions, old, launch, conversation));
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<Work.OpenInbox> inbox() {
+            return Optional.of(new Work.OpenInbox(windows, launch));
         }
     }
 
@@ -78,6 +94,8 @@ interface HostOpener extends AutoCloseable {
         private final Path sessions;
         /** The hosts running, by conversation, oldest first. Guarded by this. */
         private final Map<String, HostServer> running = new LinkedHashMap<>();
+        /** How many hosts are ending on a thread of their own, told to stop. Guarded by this. */
+        private int ending;
         /** The host last opened, which the window is attached to. Guarded by this. */
         private HostServer current;
 
@@ -145,10 +163,22 @@ interface HostOpener extends AutoCloseable {
                 if (current == server) {
                     current = null;
                 }
+                ending++;
             }
-            server.close();
+            try {
+                server.close();
+            } finally {
+                synchronized (this) {
+                    ending--;
+                    notifyAll();
+                }
+            }
         }
 
+        /**
+         * Every host ends, and this waits, a few seconds at most, for any still ending on a thread of its own (one
+         * just told to stop), so nothing of theirs is written after the window has closed.
+         */
         @Override
         public void close() {
             List<HostServer> all;
@@ -158,6 +188,21 @@ interface HostOpener extends AutoCloseable {
                 current = null;
             }
             all.forEach(HostServer::close);
+            long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            synchronized (this) {
+                while (ending > 0) {
+                    long left = (until - System.nanoTime()) / 1_000_000L;
+                    if (left <= 0) {
+                        break;
+                    }
+                    try {
+                        wait(left);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
         }
     }
 

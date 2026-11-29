@@ -150,6 +150,51 @@ public final class WindowsTray implements Tray {
         return s.failure.isEmpty() ? s : Tray.none(s.failure);
     }
 
+    private static final MethodHandle FIND_WINDOW_EX = fn(USER32, "FindWindowExW",
+            FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS));
+    private static final MethodHandle GET_WINDOW_PID = fn(USER32, "GetWindowThreadProcessId",
+            FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
+    private static final MethodHandle IS_VISIBLE = fn(USER32, "IsWindowVisible", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+    private static final MethodHandle IS_ICONIC = fn(USER32, "IsIconic", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+    private static final MethodHandle GET_WINDOW = fn(USER32, "GetWindow",
+            FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
+    private static final MethodHandle SHOW_WINDOW = fn(USER32, "ShowWindow",
+            FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
+    private static final int GW_OWNER = 4;
+    private static final int SW_RESTORE = 9;
+
+    /**
+     * Process {@code pid}'s visible, unowned top-level window, to the front: walked with {@code FindWindowExW}, which
+     * needs no callback, unlike {@code EnumWindows}. Restored first if minimized. Windows gives the foreground only to
+     * the process the person last worked in, or one it lets: this host, just after its icon's menu was used.
+     */
+    @Override
+    public boolean raise(long pid) {
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment owner = a.allocate(JAVA_INT);
+            MemorySegment w = MemorySegment.NULL;
+            while (true) {
+                w = (MemorySegment) FIND_WINDOW_EX.invokeExact(MemorySegment.NULL, w, MemorySegment.NULL,
+                        MemorySegment.NULL);
+                if (w.address() == 0) {
+                    return false;
+                }
+                int ignored = (int) GET_WINDOW_PID.invokeExact(w, owner);
+                if (Integer.toUnsignedLong(owner.get(JAVA_INT, 0)) != pid
+                        || (int) IS_VISIBLE.invokeExact(w) == 0
+                        || ((MemorySegment) GET_WINDOW.invokeExact(w, GW_OWNER)).address() != 0) {
+                    continue;
+                }
+                if ((int) IS_ICONIC.invokeExact(w) != 0) {
+                    int ignoredToo = (int) SHOW_WINDOW.invokeExact(w, SW_RESTORE);
+                }
+                return call(SET_FOREGROUND, w) != 0;
+            }
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** One icon, and the thread that runs its window. */
     private static final class Shown implements Icon {
 

@@ -115,7 +115,8 @@ final class Recipes {
         Launch launch = new Launch(claude, agentModel, permissionMode, cwd);
         AppHome home = AppHome.of(Maistro.APP);
         if (where.equals(PROCESS)) {
-            return new HostOpener.Processes(opens, home.file("sessions"), home.file("conversations"), launch);
+            return new HostOpener.Processes(opens, home.file("sessions"), home.file("conversations"),
+                    home.file("windows"), launch);
         }
         if (!where.equals(LOCAL)) {
             throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);

@@ -49,6 +49,16 @@ public interface Tray {
      */
     Icon show(String name, Path image, String tooltip, List<Item> menu);
 
+    /**
+     * Bring process {@code pid}'s window to the front, restoring it if it is minimized: what an icon's Open in Maistro
+     * does once it has asked a running window to show a conversation. The process the person just chose from may take
+     * the foreground, and a window cannot raise itself through the framework (framework-notes FN-17). Whether it did;
+     * where an OS cannot, nothing, and false.
+     */
+    default boolean raise(long pid) {
+        return false;
+    }
+
     /** {@code text} cut to fit a tooltip: {@link #TIP_MAX} at most, with an ellipsis where it was cut. */
     static String fit(String text) {
         return text.length() <= TIP_MAX ? text : text.substring(0, TIP_MAX - 1) + "…";

@@ -2,7 +2,8 @@
 
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
-icon, and one host per conversation in its session folder. The rest is not. It sits under [design.md](design.md), whose
+icon, and one host per conversation in its session folder; and slice 4a, a running window told to show a
+conversation. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -311,6 +312,20 @@ require:
    the slice-4 notice will carry; and a check reaches the menu without a pointer by posting the hidden window
    `WM_COMMAND` (`src/test/ottermate/TrayClick.java`).
 4. **An ask with nobody attached**: the icon's notice, and Open in Maistro landing on the ask.
+   Split in two:
+   *4a built 2026-11-29: a running window switches when a host asks.* Each window opens an inbox as it opens
+   (`ListenForHosts`, a framework source; `host/WindowInbox`): a socket in `~/.maistro/windows/<pid>/`, said in
+   `window.info` beside a held `window.lock` (`HostDiscovery.WINDOW`, the host's rule for another kind of
+   process). It hears one message, `Inbox.Show(conversation)`, which the GUI thread turns into
+   `Client.openConversation`. A host's Open in Maistro asks the newest window running with its launch, and starts a
+   window with `--open` only when none takes it; then it brings that window to the front itself
+   (`Tray.raise(pid)`: `FindWindowExW` and `SetForegroundWindow`), since the person just chose from its menu and a
+   window cannot raise itself through the framework (framework-notes FN-17). Only windows on host processes have an
+   inbox: an in-process host shows no icon to ask from. Not yet seen: the raise from a real click; in a check the
+   choice is a posted message to a cloaked window, which Windows does not bring forward.
+   *4b, not built: the notice.* An ask opened with no window attached, or a last window leaving with an ask waiting,
+   shows a notice from the icon; clicking it does what Open in Maistro does, and the window shows the strand holding
+   the ask.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
 7. **The fork**, and its measured cost.

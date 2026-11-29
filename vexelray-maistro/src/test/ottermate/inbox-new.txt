@@ -1,0 +1,5 @@
+key CTRL+N
+await status.message New conversation
+await status.host running
+settle
+shot target/inbox-before.png

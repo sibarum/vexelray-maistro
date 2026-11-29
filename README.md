@@ -350,7 +350,9 @@ area, so `TrayClick.java` chooses from the icon's menu by posting its hidden win
 runs `icon-start.txt` in a window started with `ottermate start` (no `--host=local`), then `TrayClick ... open`, then
 `icon-opened.txt` in the new window (`ottermate --pid <its pid>`; `ottermate list` shows it), then `TrayClick ... stop`
 and `icon-stopped.txt` in the first, and `TrayClick ... find`, which then says there is no icon. The conversation id
-is the folder under `sessions/`.
+is the folder under `sessions/`. A window running asks first: with one open, Open in Maistro switches it rather than opening another
+(`inbox-new.txt` makes a second conversation in it, then `TrayClick <the first's id> open` and `inbox-switched.txt`
+see it back on the first, with no window started with `--open`).
 
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs
 at shutdown is seen in these checks.

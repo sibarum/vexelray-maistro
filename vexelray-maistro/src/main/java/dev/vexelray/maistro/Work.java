@@ -94,6 +94,29 @@ final class Work {
         static final Topic<HostOpened> TOPIC = Topic.edge(HostOpened.class);
     }
 
+    /**
+     * Open this window's inbox ({@link ListenForHosts}) under {@code windows}, so a session host's icon can ask it to
+     * show a conversation; for as long as the window runs. Hosts started with {@code launch} ask it.
+     */
+    record OpenInbox(Path windows, Launch launch) {
+        static final Topic<OpenInbox> TOPIC = Topic.edge(OpenInbox.class);
+    }
+
+    /** Close the inbox: no host asks this window anything more. Sent by nothing yet but shutdown, which stops it too. */
+    record CloseInbox() {
+        static final Topic<CloseInbox> TOPIC = Topic.edge(CloseInbox.class);
+    }
+
+    /** A session host asked this window to show {@code conversation}: its icon's Open in Maistro was chosen. */
+    record ShowAsked(String conversation) {
+        static final Topic<ShowAsked> TOPIC = Topic.edge(ShowAsked.class);
+    }
+
+    /** The inbox closed: stopped, or it could not listen, for {@code problem}. */
+    record InboxClosed(String problem) {
+        static final Topic<InboxClosed> TOPIC = Topic.edge(InboxClosed.class);
+    }
+
     /** Write the settings store to disk: what is remembered between runs changed in memory. */
     record SaveSettings() {
         static final Topic<SaveSettings> TOPIC = Topic.edge(SaveSettings.class);

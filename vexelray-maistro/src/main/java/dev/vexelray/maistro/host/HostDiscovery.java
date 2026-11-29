@@ -23,20 +23,22 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * How a window finds the session hosts running (docs/sessions.md, <i>Started detached</i>): each host writes, in its
- * session's folder, {@code host.info} saying where it listens, and holds {@code host.lock} locked for as long as it
- * runs.
+ * How Maistro's processes find each other (docs/sessions.md, <i>Started detached</i>): each writes, in a folder of its
+ * own, an info file saying where it listens, and holds a lock file locked for as long as it runs. Two {@link Kind}s
+ * do: a session host, in its session's folder ({@code host.info}), which a window finds to attach to; and a window
+ * (slice 4a), in {@code ~/.maistro/windows/<pid>/} ({@code window.info}), which a host finds to ask it to show a
+ * conversation.
  *
  * <p>Live means some process holds the lock. The operating system lets go of a lock when its process ends, however it
- * ends, so a host that crashed is told from one that runs without a pid, which Windows reuses. The lock is on a file
- * of its own because a lock on Windows is mandatory: a locked file could not be read. The same rule as the stack's
- * automation discovery (vexelray-gui-automation, {@code Discovery}), whose writer is the automation socket's own
- * (framework-notes FN-13).
+ * ends, so a process that crashed is told from one that runs without a pid, which Windows reuses. The lock is on a
+ * file of its own because a lock on Windows is mandatory: a locked file could not be read. The same rule as the
+ * stack's automation discovery (vexelray-gui-automation, {@code Discovery}), whose writer is the automation socket's
+ * own (framework-notes FN-13).
  *
- * <p>{@code host.info} is {@code key=value} lines, written beside its name and moved over it, so it is never read
+ * <p>The info file is {@code key=value} lines, written beside its name and moved over it, so it is never read
  * half-written: {@code protocol}, {@code pid}, {@code started}, {@code endpoint} ({@link Endpoint}), and the
  * {@link Launch} it was started with ({@code launch.claude}, {@code launch.model}, {@code launch.permissionMode},
- * {@code launch.cwd}), which a window matches before it attaches.
+ * {@code launch.cwd}), which the other side matches.
  */
 public final class HostDiscovery implements AutoCloseable {
 
@@ -48,10 +50,41 @@ public final class HostDiscovery implements AutoCloseable {
      */
     public static final String PROTOCOL = "maistro-host/2";
 
-    static final String INFO = "host.info";
-    static final String LOCK = "host.lock";
-    static final String SOCKET = "host.sock";
+    /**
+     * What kind of process a discovery folder holds: the names of its files, and what it speaks.
+     *
+     * @param name     what its files are named by: {@code <name>.info}, {@code .lock}, {@code .sock}
+     * @param protocol what its info file says it speaks; another is not followed
+     * @param ownsDir  whether the folder is the process's alone, and goes when the process is found ended: a window's
+     *                 is, a session's folder is the session's
+     */
+    public record Kind(String name, String protocol, boolean ownsDir) {
 
+        String info() {
+            return name + ".info";
+        }
+
+        String lock() {
+            return name + ".lock";
+        }
+
+        /** Where a process of this kind in {@code dir} listens, as one should listen there. */
+        public Path socket(Path dir) {
+            return dir.resolve(name + ".sock");
+        }
+    }
+
+    /** A session host, in its session's folder. */
+    public static final Kind HOST = new Kind("host", PROTOCOL, false);
+
+    /** A window, in a folder of its own named by its pid; what it listens for is {@code wire/Inbox}. */
+    public static final Kind WINDOW = new Kind("window", "maistro-window/1", true);
+
+    static final String INFO = HOST.info();
+    static final String LOCK = HOST.lock();
+    static final String SOCKET = HOST.name() + ".sock";
+
+    private final Kind kind;
     private final Path info;
     private final Path lockFile;
     private final FileChannel channel;
@@ -59,20 +92,21 @@ public final class HostDiscovery implements AutoCloseable {
     private final Thread hook;
     private boolean closed;
 
-    private HostDiscovery(Path info, Path lockFile, FileChannel channel, FileLock lock) {
+    private HostDiscovery(Kind kind, Path info, Path lockFile, FileChannel channel, FileLock lock) {
+        this.kind = kind;
         this.info = info;
         this.lockFile = lockFile;
         this.channel = channel;
         this.lock = lock;
-        // A host that ends without closing this still tidies up; one that crashes leaves the files, and the lock,
+        // A process that ends without closing this still tidies up; one that crashes leaves the files, and the lock,
         // let go by the operating system, says they are stale.
-        this.hook = new Thread(this::remove, "maistro-host-discovery");
+        this.hook = new Thread(this::remove, "maistro-" + kind.name() + "-discovery");
         Runtime.getRuntime().addShutdownHook(hook);
     }
 
     /** Where a session folder's host listens, as a host in this process should listen there. */
     public static Path socket(Path sessionDir) {
-        return sessionDir.resolve(SOCKET);
+        return HOST.socket(sessionDir);
     }
 
     /**
@@ -82,8 +116,18 @@ public final class HostDiscovery implements AutoCloseable {
      * @throws IOException when the folder cannot be written, or another process is its host already
      */
     public static HostDiscovery publish(Path sessionDir, String endpoint, Launch launch) throws IOException {
-        Files.createDirectories(sessionDir);
-        Path lockFile = sessionDir.resolve(LOCK);
+        return publish(HOST, sessionDir, endpoint, launch);
+    }
+
+    /**
+     * Take {@code dir}'s lock and say that this process, a {@code kind}, listens at {@code endpoint}, started with
+     * {@code launch}.
+     *
+     * @throws IOException when the folder cannot be written, or another process holds it already
+     */
+    public static HostDiscovery publish(Kind kind, Path dir, String endpoint, Launch launch) throws IOException {
+        Files.createDirectories(dir);
+        Path lockFile = dir.resolve(kind.lock());
         FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         FileLock lock;
         try {
@@ -94,11 +138,11 @@ public final class HostDiscovery implements AutoCloseable {
         }
         if (lock == null) {
             channel.close();
-            throw new IOException("another process is the host of " + sessionDir);
+            throw new IOException("another process holds " + dir + " as its " + kind.name());
         }
         ProcessHandle self = ProcessHandle.current();
         Map<String, String> facts = new LinkedHashMap<>();
-        facts.put("protocol", PROTOCOL);
+        facts.put("protocol", kind.protocol());
         facts.put("pid", Long.toString(self.pid()));
         facts.put("started", self.info().startInstant().map(Instant::toString).orElse(Instant.now().toString()));
         facts.put("endpoint", endpoint);
@@ -106,7 +150,7 @@ public final class HostDiscovery implements AutoCloseable {
         facts.put("launch.model", launch.model());
         facts.put("launch.permissionMode", launch.permissionMode());
         facts.put("launch.cwd", launch.cwd());
-        Path info = sessionDir.resolve(INFO);
+        Path info = dir.resolve(kind.info());
         try {
             write(info, facts);
         } catch (IOException e) {
@@ -114,14 +158,14 @@ public final class HostDiscovery implements AutoCloseable {
             channel.close();
             throw e;
         }
-        return new HostDiscovery(info, lockFile, channel, lock);
+        return new HostDiscovery(kind, info, lockFile, channel, lock);
     }
 
     private static void write(Path info, Map<String, String> facts) throws IOException {
         StringBuilder text = new StringBuilder();
         facts.forEach((k, v) -> text.append(k).append('=').append(v.replace('\r', ' ').replace('\n', ' '))
                 .append('\n'));
-        Path tmp = info.resolveSibling(INFO + ".tmp");
+        Path tmp = info.resolveSibling(info.getFileName() + ".tmp");
         Files.writeString(tmp, text, StandardCharsets.UTF_8);
         try {
             Files.move(tmp, info, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -130,7 +174,7 @@ public final class HostDiscovery implements AutoCloseable {
         }
     }
 
-    /** The files go and the lock is let go: no window finds this host from now on. */
+    /** The files go and the lock is let go: nobody finds this process from now on. */
     @Override
     public void close() {
         remove();
@@ -154,36 +198,48 @@ public final class HostDiscovery implements AutoCloseable {
             LOG.debug("letting go of {}: {}", lockFile, e.getMessage());
         }
         deleteQuietly(lockFile);
+        if (kind.ownsDir()) {
+            deleteQuietly(info.getParent());
+        }
     }
 
-    // ------------------------------------------------------------------ reading: which hosts are running
+    // ------------------------------------------------------------------ reading: which are running
 
     /**
-     * A running host, as its info file says.
+     * A running process, as its info file says.
      *
-     * @param dir      its session's folder
+     * @param dir      its folder
      * @param endpoint where it listens
      * @param pid      its process
      * @param started  when its process started, ISO-8601
-     * @param launch   what its agents are started with
+     * @param launch   what it was started with
      */
     public record Entry(Path dir, String endpoint, long pid, String started, Launch launch) {
     }
 
-    /**
-     * The host of {@code sessionDir}, if one is running. A host that has ended, however it ended, leaves files whose
-     * lock can be taken: they are deleted, its socket with them, and none is returned.
-     */
+    /** The host of {@code sessionDir}, if one is running; as {@link #read(Kind, Path)}. */
     public static Optional<Entry> read(Path sessionDir) {
-        Path info = sessionDir.resolve(INFO);
-        Path lockFile = sessionDir.resolve(LOCK);
+        return read(HOST, sessionDir);
+    }
+
+    /**
+     * The {@code kind} in {@code dir}, if one is running. One that has ended, however it ended, leaves files whose lock
+     * can be taken: they are deleted, its socket with them (and its folder, if the folder was its alone), and none is
+     * returned.
+     */
+    public static Optional<Entry> read(Kind kind, Path dir) {
+        Path info = dir.resolve(kind.info());
+        Path lockFile = dir.resolve(kind.lock());
         if (!Files.exists(info)) {
             return Optional.empty();
         }
         if (!held(lockFile)) {
             deleteQuietly(info);
             deleteQuietly(lockFile);
-            deleteQuietly(sessionDir.resolve(SOCKET));
+            deleteQuietly(kind.socket(dir));
+            if (kind.ownsDir()) {
+                deleteQuietly(dir);
+            }
             return Optional.empty();
         }
         Map<String, String> facts = new LinkedHashMap<>();
@@ -198,8 +254,8 @@ public final class HostDiscovery implements AutoCloseable {
             // Gone between the check and the read: it ended meanwhile.
             return Optional.empty();
         }
-        if (!PROTOCOL.equals(facts.get("protocol"))) {
-            LOG.warn("{} speaks {}, not {}; not attaching to it", info, facts.get("protocol"), PROTOCOL);
+        if (!kind.protocol().equals(facts.get("protocol"))) {
+            LOG.warn("{} speaks {}, not {}; not following it", info, facts.get("protocol"), kind.protocol());
             return Optional.empty();
         }
         String endpoint = facts.getOrDefault("endpoint", "");
@@ -214,21 +270,26 @@ public final class HostDiscovery implements AutoCloseable {
         }
         Launch launch = new Launch(facts.get("launch.claude"), facts.get("launch.model"),
                 facts.get("launch.permissionMode"), facts.get("launch.cwd"));
-        return Optional.of(new Entry(sessionDir, endpoint, pid, facts.getOrDefault("started", ""), launch));
+        return Optional.of(new Entry(dir, endpoint, pid, facts.getOrDefault("started", ""), launch));
     }
 
-    /** Every host running under {@code sessions}, one folder per session: oldest first, stale files cleared. */
+    /** Every host running under {@code sessions}, one folder per session; as {@link #live(Kind, Path)}. */
     public static List<Entry> live(Path sessions) {
+        return live(HOST, sessions);
+    }
+
+    /** Every {@code kind} running under {@code root}, one folder each: oldest first, stale files cleared. */
+    public static List<Entry> live(Kind kind, Path root) {
         List<Entry> found = new ArrayList<>();
-        if (!Files.isDirectory(sessions)) {
+        if (!Files.isDirectory(root)) {
             return found;
         }
-        try (DirectoryStream<Path> dirs = Files.newDirectoryStream(sessions, Files::isDirectory)) {
+        try (DirectoryStream<Path> dirs = Files.newDirectoryStream(root, Files::isDirectory)) {
             for (Path dir : dirs) {
-                read(dir).ifPresent(found::add);
+                read(kind, dir).ifPresent(found::add);
             }
         } catch (IOException e) {
-            LOG.warn("cannot list {}: {}", sessions, e.getMessage());
+            LOG.warn("cannot list {}: {}", root, e.getMessage());
         }
         found.sort(Comparator.comparing(Entry::started).thenComparingLong(Entry::pid));
         return found;
@@ -259,7 +320,7 @@ public final class HostDiscovery implements AutoCloseable {
         try {
             Files.deleteIfExists(p);
         } catch (IOException e) {
-            // Held by a reader, or gone: the next reader clears it.
+            // Held by a reader, gone, or (a folder) not empty: the next reader clears it.
         }
     }
 }

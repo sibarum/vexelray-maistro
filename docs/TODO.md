@@ -14,8 +14,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
       lock file, and publishing one would offer windows in other processes an address they cannot dial.
 - [ ] A long agent activity in the status line runs into the message beside it
       (`agent: waiting for you: Bash Opening the conversation…`): the slot has a minimum width and no gap.
-- [ ] Open in Maistro, from a host's icon, opens a second window when one is running: nothing tells a running window
-      to switch to a conversation. Slice 4's notice, landing on an ask, needs the same channel.
+- [ ] Sessions, slice 4b ([sessions.md](sessions.md)): the icon's notice for an ask with nobody attached, and a window
+      landing on the ask's strand.
+- [ ] See a host's Open in Maistro bring the running window to the front from a real click. In the check the choice
+      is a posted message and the window a cloaked background run, so `Tray.raise` is refused there.
 - [ ] A host's icon on Linux (a StatusNotifierItem over D-Bus) and macOS (an NSStatusItem): `LinuxTray` and
       `MacosTray` show nothing yet. And see the Windows icon from the native image, whose metadata is written and
       unrun.

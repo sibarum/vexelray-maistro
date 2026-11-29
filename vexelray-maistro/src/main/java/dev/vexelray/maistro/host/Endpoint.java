@@ -9,6 +9,7 @@ import sibarum.elektro.queue.transport.uds.UdsTransport;
 import java.net.InetAddress;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.function.Supplier;
 
 /**
  * Where a session host listens, as one string a discovery file can carry and a client can dial:
@@ -53,6 +54,30 @@ public final class Endpoint {
 
     static String tcp(int port) {
         return TCP + port;
+    }
+
+    /**
+     * A transport listening on {@code socket}, and where it listens once started: a Unix-domain socket, or a loopback
+     * TCP port when the path is too long for {@code AF_UNIX}, since a TCP port is known only once bound.
+     */
+    public record Listening(Transport transport, Supplier<String> endpoint) {
+    }
+
+    /** Listen on {@code socket}, as {@link Listening} says; its folder is made. */
+    public static Listening listening(Path socket) {
+        Path absolute = socket.toAbsolutePath();
+        if (fitsSocket(absolute)) {
+            try {
+                java.nio.file.Files.createDirectories(absolute.getParent());
+            } catch (java.io.IOException e) {
+                throw new ElektroException("cannot create " + absolute.getParent() + ": " + e.getMessage(), e);
+            }
+            String endpoint = uds(absolute);
+            return new Listening(UdsTransport.listening(absolute).sendTimeout(SEND_TIMEOUT), () -> endpoint);
+        }
+        TcpTransport tcp = TcpTransport.listening(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
+                .sendTimeout(SEND_TIMEOUT);
+        return new Listening(tcp, () -> tcp(tcp.boundPort()));
     }
 
     /** A transport that dials {@code endpoint}. */
