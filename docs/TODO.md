@@ -60,6 +60,9 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Later
 
+- [ ] Decide on [continuity.md](continuity.md): graded, anchored summaries, a verbatim archive with
+      `maistro-history`, and rolling sessions instead of the CLI's compaction. Proposed 2026-11-29; its benchmark
+      decides whether it is on by default.
 - [ ] The predictive composer: multiline, ghost text, Tab to accept; then the daydreaming candidates (guide).
 - [ ] Live app panes and the action timeline: `ottermate` runs as typed steps with their frames (guide, gaps 1-2).
 - [ ] The context stream's KV cache, vector index and session graph sections are placeholders saying so.

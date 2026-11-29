@@ -1,13 +1,14 @@
 # Maistro design
 
 What Maistro is for, how it is built, and the order it is built in. This is the top of the design: when another
-document disagrees with this one, this one wins, and the other is fixed. The detail lives in five documents
+document disagrees with this one, this one wins, and the other is fixed. The detail lives in the documents
 under it:
 
 | Document | Covers |
 | --- | --- |
 | [sessions.md](sessions.md) | the session host each conversation runs in, the window as its client, paused and Resume, assets, session data |
 | [orchestration.md](orchestration.md) | main, task and subtask agents, reports and digests, compaction, several mains, the relay |
+| [continuity.md](continuity.md) | proposed, not agreed: one conversation that never falls off a cliff; graded summaries, a verbatim archive, rolling sessions |
 | [agent-tools.md](agent-tools.md) | the toolsets the agents act through, the journal and undo, blast radius, the watcher, locks |
 | [engineering-charter.md](engineering-charter.md) | how every agent builds; given to each one as part of its system prompt |
 | [gui-design-guide.md](gui-design-guide.md) | the design canvas's layout and visual language, and the earlier design conversation |
@@ -188,7 +189,9 @@ One at a time. Each milestone is finished, seen working under `ottermate`, and w
    journal with `write`, `edit` and `undo`; diffs; `move`, `copy`, `delete`, `mkdir`; `run` on a shared argv
    launcher.
 3. **Git.** Read-only tools first, then the ones that change things, with house rules and ref undo; `push` last.
-4. **Memory.** The per-main graph, its log and tools, and export and open.
+4. **Memory.** The per-main graph, its log and tools, and export and open. Continuity ([continuity.md](continuity.md),
+   proposed 2026-11-29) would follow it, before the agent tree: graded, anchored summaries, the verbatim archive and
+   its `maistro-history` tools, and rolling sessions in place of the CLI's compaction, if a benchmark says so.
 5. **The agent tree.** Strands with roles and parents; the `team` toolset (`spawn`, `ask`, `report`, `tasks`,
    `stop`), listed by role; briefs and reports as files, the brief being the task's session data; the digest; the
    main's compaction into memory. Today's branches become tasks.

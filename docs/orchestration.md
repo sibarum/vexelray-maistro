@@ -81,6 +81,10 @@ compacts regularly instead of filling up:
 Task agents compact too, but they are short-lived, and their output lives in docs and commits, so they usually end
 before they need to.
 
+[continuity.md](continuity.md) (proposed, not agreed) would replace step 2: rather than the CLI's own compaction,
+main's session is rolled into a new one whose context Maistro builds, with the memory graph as the pinned layer,
+graded summaries anchored to the turns they cover, and the verbatim turns readable through `maistro-history`.
+
 ## The map shows the project
 
 The mind map gains a layer for the work itself. Each task and subtask is a node, linked to the concept nodes it
