@@ -133,6 +133,28 @@ public record SessionData(List<Heading> headings, long version) {
         return Optional.empty();
     }
 
+    /**
+     * The data as an agent is given it, once, as the start of what it knows when its process is started again
+     * (docs/sessions.md, <i>How the main agent uses it</i>): each heading with its id, each item ticked or not with
+     * its id, and the version, so a change can be made against it straight away.
+     */
+    public String prompt() {
+        StringBuilder sb = new StringBuilder("The session's data, as Maistro keeps it, at version ").append(version)
+                .append(". Read it again with the maistro-session tool data, and change it with change_data against ")
+                .append("the version you read.");
+        for (Heading h : headings) {
+            sb.append("\n\n").append(h.name()).append(" (").append(h.id()).append(")");
+            if (h.items().isEmpty()) {
+                sb.append(": none yet");
+            }
+            for (Item i : h.items()) {
+                sb.append("\n- [").append(i.done() ? 'x' : ' ').append("] ").append(i.text()).append(" (")
+                        .append(i.id()).append(i.by() == Asset.By.AGENT ? ", added by you" : "").append(")");
+            }
+        }
+        return sb.toString();
+    }
+
     /** {@code text} as an item or a name keeps it: one line, trimmed, at most {@code max} characters. */
     public static String line(String text, int max) {
         String one = text == null ? "" : text.strip().replaceAll("\\s*[\\r\\n]+\\s*", " ");

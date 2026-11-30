@@ -1,0 +1,27 @@
+await composer
+await status.host running
+settle
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+click composer
+type please tick it off
+key ENTER
+await data.4.1.text Build with the release toolchain
+await status.agent idle
+settle
+find agent
+shot target/data-agent.png
+click asset.field
+type src/test/ottermate
+key ENTER
+await asset.1.note Add a note
+click composer
+type and again
+key ENTER
+await transcript Noted.
+await status.agent idle
+settle
+shot target/data-agent-resumed.png

@@ -7,7 +7,6 @@ import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.icons.Icon;
-import dev.vexelray.gui.widget.Button;
 import dev.vexelray.gui.widget.IconButton;
 import dev.vexelray.gui.widget.TextField;
 import dev.vexelray.maistro.assets.Asset;
@@ -108,7 +107,7 @@ final class DataPane {
 
     private void clearItem(int h, int i) {
         for (String l : new String[] {Landmarks.dataItem(h, i), Landmarks.dataTick(h, i), Landmarks.dataText(h, i),
-                Landmarks.dataTextField(h, i), Landmarks.dataItemRemove(h, i)}) {
+                Landmarks.dataEdit(h, i), Landmarks.dataTextField(h, i), Landmarks.dataItemRemove(h, i)}) {
             gui.clearLandmark(l);
         }
     }
@@ -239,7 +238,8 @@ final class DataPane {
 
         final Node root;
         final IconButton tick;
-        final Button text;
+        final Node text;
+        final IconButton edit;
         final TextField field;
         final Node who;
         final IconButton remove;
@@ -248,30 +248,36 @@ final class DataPane {
 
         ItemView(String id) {
             tick = new IconButton(gui, Icon.CHECK, "Done").size(Type.TARGET, Type.ICON).toggle(true);
-            text = new Button(gui, "").kind(Button.Kind.GHOST);
+            // Plain wrapping text, edited from its own icon as a heading is: a long item wraps rather than running
+            // into the buttons beside it.
+            text = gui.text("").font(Type.UI).textSize(Type.CODE).textColor(gui.theme().color(Role.INK))
+                    .wordWrap(true).width(Length.FILL);
+            edit = new IconButton(gui, Icon.EDIT, "Edit").size(Type.TARGET, Type.ICON);
             field = new TextField(gui, "");
             field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
-            who = gui.text("agent").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM));
+            who = gui.text("added by the agent").font(Type.MONO).textSize(Type.LABEL)
+                    .textColor(gui.theme().color(Role.DIM));
             remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON);
             presses.add(Presses.on(gui, tick, () -> send.test(Change.tickItem(id, !now.done()))));
-            presses.add(Presses.on(gui, text, () -> {
+            presses.add(Presses.on(gui, edit, () -> {
                 field.text(now.text());
-                text.node().visible(false);
+                text.visible(false);
                 field.node().visible(true);
                 gui.focus(field.node());
             }));
             presses.add(Presses.submitted(gui, field, t -> {
                 field.node().visible(false);
-                text.node().visible(true);
-                if (!t.strip().equals(now.text())) {
+                text.visible(true);
+                if (!t.isBlank() && !t.strip().equals(now.text())) {
                     send.test(Change.editItem(id, t));
                 }
             }));
             presses.add(Presses.on(gui, remove, () -> send.test(Change.removeItem(id))));
             Node words = gui.column().width(Length.grow(1f)).alignItems(AlignItems.STRETCH)
-                    .children(text.node(), field.node());
+                    .children(text, field.node(), who);
+            // Who added it goes under the text, not beside it, so a long item never runs into it.
             root = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
-                    .children(tick.node(), words, who, remove.node());
+                    .children(tick.node(), words, edit.node(), remove.node());
         }
 
         void show(SessionData.Item i) {
@@ -279,7 +285,8 @@ final class DataPane {
             // Not done, the tick is drawn faint, so a list reads at a glance as what is left and what is done.
             tick.ink(i.done() ? Role.DIM : Role.FAINT);
             tick.on(i.done()).tip(i.done() ? "Done: press to mark it not done" : "Press to mark it done");
-            text.label(i.text());
+            text.text(i.text());
+            edit.tip("Edit this item");
             who.visible(i.by() == Asset.By.AGENT);
             remove.tip("Take this item out");
         }
@@ -287,7 +294,8 @@ final class DataPane {
         void mark(int h, int i) {
             gui.landmark(Landmarks.dataItem(h, i), root);
             gui.landmark(Landmarks.dataTick(h, i), tick.node());
-            gui.landmark(Landmarks.dataText(h, i), text.node());
+            gui.landmark(Landmarks.dataText(h, i), text);
+            gui.landmark(Landmarks.dataEdit(h, i), edit.node());
             gui.landmark(Landmarks.dataTextField(h, i), field.node());
             gui.landmark(Landmarks.dataItemRemove(h, i), remove.node());
         }

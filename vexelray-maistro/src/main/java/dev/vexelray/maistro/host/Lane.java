@@ -8,6 +8,7 @@ import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.map.MapProtocol;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -79,6 +80,11 @@ public final class Lane implements AgentListener {
      * with {@code --resume}, given them (docs/sessions.md, <i>Assets</i>). Guarded by this.
      */
     private boolean stale;
+    /**
+     * The running process was started with {@code --resume}: its first message carries the session's data, once, as the
+     * start of what it knows (docs/sessions.md, <i>How the main agent uses it</i>). Guarded by this.
+     */
+    private boolean brief;
     private String lastSessionId = "";
     /** Which of this lane's processes is current; events from an older one are dropped. */
     private int generation;
@@ -199,7 +205,7 @@ public final class Lane implements AgentListener {
             }
             for (String p : batch) {
                 wrote(p);
-                if (!s.send(p)) {
+                if (!s.send(briefed(p))) {
                     synchronized (this) {
                         outbox.clear();
                         unanswered.pollLast();
@@ -270,6 +276,7 @@ public final class Lane implements AgentListener {
             kept = !closed && generation == g;
             if (kept) {
                 session = started;
+                brief = !resume.isBlank();
             }
         }
         if (!kept) {
@@ -277,6 +284,26 @@ public final class Lane implements AgentListener {
             return null;
         }
         return started;
+    }
+
+    /**
+     * {@code prompt} as it is written to the process: the first message to a process started with {@code --resume}
+     * begins with the session's data, when there is any, since a process carried on knows it only from before; every
+     * other message as it is. The transcript keeps what was said, not this.
+     */
+    private String briefed(String prompt) {
+        synchronized (this) {
+            if (!brief) {
+                return prompt;
+            }
+            brief = false;
+        }
+        SessionData data = host.data();
+        if (!data.changed()) {
+            return prompt;
+        }
+        LOG.info("giving strand {}'s Claude Code the session's data at version {}", id, data.version());
+        return "[Maistro: " + data.prompt() + "]\n\n" + prompt;
     }
 
     /** Start a process whose events count while the lane is at generation {@code g}. Blocks. */

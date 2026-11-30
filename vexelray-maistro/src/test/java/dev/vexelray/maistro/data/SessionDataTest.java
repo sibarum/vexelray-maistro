@@ -148,4 +148,15 @@ class SessionDataTest {
         assertEquals(data, SessionCodec.decode(SessionCodec.encode(s)).data());
         assertEquals(SessionData.START, DataCodec.data(Json.parse("null")), "a snapshot from before there was data");
     }
+
+    @Test
+    void anAgentIsGivenEachHeadingAndItemWithItsIdAndTheVersion() {
+        SessionData d = ok(SessionData.START, Change.addItem("tasks", "Fix the build"));
+        d = ok(d, agent(Change.addItem("tasks", "Write the tests"), 1));
+        d = ok(d, Change.tickItem("i1", true));
+        String p = d.prompt();
+        assertTrue(p.startsWith("The session's data, as Maistro keeps it, at version 3."), p);
+        assertTrue(p.contains("\n\nTasks (tasks)\n- [x] Fix the build (i1)\n- [ ] Write the tests (i2, added by you)"), p);
+        assertTrue(p.contains("\n\nObjectives (objectives): none yet"), p);
+    }
 }

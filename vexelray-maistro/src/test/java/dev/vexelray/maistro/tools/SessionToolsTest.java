@@ -5,6 +5,7 @@ import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.assets.Assets;
+import dev.vexelray.maistro.data.SessionData;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -22,7 +23,7 @@ class SessionToolsTest {
     private static final Asset LIB = new Asset(Asset.Kind.FOLDER, "C:/lib", "the library", Asset.By.PERSON, 1L);
 
     /** A desk that says yes to all, or what {@link #answer} says, and remembers each change asked for. */
-    private static final class Recording implements AssetDesk {
+    private static final class Recording implements SessionDesk {
 
         Assets assets = Assets.NONE.with(LIB);
         final List<String> asked = new ArrayList<>();
@@ -54,6 +55,22 @@ class SessionToolsTest {
             return answer != null ? answer : CompletableFuture.completedFuture(Change.made("Noted.",
                     LIB.withNote(note), assets.noted(address, note)));
         }
+
+        SessionData data = SessionData.START;
+        final List<dev.vexelray.maistro.data.Change> changed = new ArrayList<>();
+
+        @Override
+        public SessionData data() {
+            return data;
+        }
+
+        @Override
+        public CompletableFuture<SessionData.Applied> change(dev.vexelray.maistro.data.Change c) {
+            changed.add(c);
+            SessionData.Applied a = data.apply(c);
+            data = a.data();
+            return CompletableFuture.completedFuture(a);
+        }
     }
 
     private final Recording desk = new Recording();
@@ -77,7 +94,8 @@ class SessionToolsTest {
 
     @Test
     void onlyAddingAndTakingOutAsk() {
-        assertEquals(List.of("mcp__maistro-session__assets", "mcp__maistro-session__note_asset"),
+        assertEquals(List.of("mcp__maistro-session__assets", "mcp__maistro-session__note_asset",
+                        "mcp__maistro-session__data", "mcp__maistro-session__change_data"),
                 server(Duration.ofSeconds(1)).readOnlyNames());
     }
 
@@ -134,5 +152,49 @@ class SessionToolsTest {
         JsonValue r = call(server(Duration.ofMillis(20)), "add_asset", "{\"address\":\"//slow/share\"}");
         assertTrue(r.get("isError").asBool(false));
         assertTrue(text(r).contains("call assets to see"), text(r));
+    }
+
+    @Test
+    void theDataIsEachHeadingWithItsItemsAndTheVersion() {
+        desk.data = desk.data.apply(dev.vexelray.maistro.data.Change.addItem("tasks", "Fix the build")).data();
+        JsonValue r = call("data", "{}");
+        assertFalse(r.get("isError").asBool(false), r.toJson());
+        assertEquals(1, r.get("structuredContent").get("version").asLong(0));
+        JsonValue tasks = r.get("structuredContent").get("headings").items().get(1);
+        assertEquals("tasks", tasks.get("id").asString());
+        assertEquals("i1", tasks.get("items").items().getFirst().get("id").asString());
+        assertEquals("person", tasks.get("items").items().getFirst().get("added_by").asString());
+        assertEquals("Version 1: 5 headings, 1 item.", text(r));
+    }
+
+    @Test
+    void changesAreTheAgentsMadeInOrderAgainstTheVersionGiven() {
+        JsonValue r = call("change_data", "{\"against\":0,\"changes\":[{\"op\":\"add_item\",\"heading\":\"tasks\","
+                + "\"text\":\"Fix the build\"},{\"op\":\"tick_item\",\"id\":\"i1\",\"done\":true},"
+                + "{\"op\":\"remove_heading\",\"id\":\"tasks\"}]}");
+        assertFalse(r.get("isError").asBool(false), r.toJson());
+        assertEquals(3, desk.changed.size());
+        assertTrue(desk.changed.stream().allMatch(c -> c.by() == Asset.By.AGENT && c.against() == 0));
+        List<JsonValue> results = r.get("structuredContent").get("results").items();
+        assertEquals("i1", results.get(0).get("id").asString());
+        assertTrue(results.get(1).get("applied").asBool(false));
+        assertFalse(results.get(2).get("applied").asBool(true), "a heading with an item is not removed");
+        assertTrue(text(r).startsWith("Made 2 of 3 changes; the data is at version 2. Refused: change 3: Tasks"),
+                text(r));
+        assertTrue(desk.data.item("i1").orElseThrow().done());
+    }
+
+    @Test
+    void changesThatAllFailOrDoNotReadAreErrors() {
+        assertTrue(call("change_data", "{\"against\":0,\"changes\":[{\"op\":\"tick_item\",\"id\":\"i9\"}]}")
+                .get("isError").asBool(false), "nothing made");
+        assertTrue(call("change_data", "{\"changes\":[{\"op\":\"add_item\"}]}").get("isError").asBool(false));
+        assertTrue(call("change_data", "{\"against\":7,\"changes\":[{\"op\":\"add_item\"}]}").get("isError")
+                .asBool(false), "a version past the data's is not one the agent read");
+        JsonValue bad = call("change_data", "{\"against\":0,\"changes\":[{\"op\":\"teleport\"},"
+                + "{\"op\":\"add_item\",\"colour\":\"red\"}]}");
+        assertTrue(text(bad).contains("'op' is one of add_item"), text(bad));
+        assertTrue(text(bad).contains("'colour' is not an argument of change 2"), text(bad));
+        assertEquals(1, desk.changed.size(), "only the call that read cleanly asked the desk for anything");
     }
 }

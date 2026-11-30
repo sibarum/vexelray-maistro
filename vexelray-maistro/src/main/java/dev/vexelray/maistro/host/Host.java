@@ -13,6 +13,7 @@ import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.DataFile;
 import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.spi.FileNames;
+import dev.vexelray.maistro.tools.SessionDesk;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -73,6 +74,10 @@ public final class Host implements AutoCloseable {
             Its maistro-session tools keep the session's assets, what the session works on: assets lists them, \
             add_asset and remove_asset change the list once the human allows it, and note_asset says what one is \
             for. A folder asset is somewhere you may work besides the working folder. \
+            The same tools keep the session's data, lists of short items under headings (objectives, tasks, \
+            requirements, decisions, open questions) that the human reads at a glance: data reads them, and \
+            change_data records what was decided or asked for and ticks off what was done, against the version \
+            you read. Read them when the work needs them; they are not given to you every turn. \
             To drive an application (keys, clicks, typing), use \
             ottermate through the shell (C:/Users/User/Documents/GitHub/vexelray-gui/vexelray-gui-automation-cli/ottermate, \
             guide at vexelray-gui/docs/guides/ottermate.md).""";
@@ -119,13 +124,13 @@ public final class Host implements AutoCloseable {
     private final AssetCheck check;
     /** What refuses each change asked for and not yet made, as the host closes, so nobody waits on one. */
     private final Set<Runnable> pending = ConcurrentHashMap.newKeySet();
-    private final AssetDesk desk = new Desk();
+    private final SessionDesk desk = new Desk();
 
     /**
      * @param tools the tools for this host's agents, made from where they change the session's assets ({@link #desk})
      * @param work  where processes are started, written to and ended: never the thread commands arrive on
      */
-    public Host(Launch launch, Function<AssetDesk, Toolset> tools, Events events, Executor work) {
+    public Host(Launch launch, Function<SessionDesk, Toolset> tools, Events events, Executor work) {
         this.launch = launch;
         this.events = events;
         this.work = work;
@@ -281,7 +286,7 @@ public final class Host implements AutoCloseable {
     }
 
     /** Where the session's assets are changed: the window's commands and the agent's {@code maistro-session} tools. */
-    public AssetDesk desk() {
+    public SessionDesk desk() {
         return desk;
     }
 
@@ -553,8 +558,8 @@ public final class Host implements AutoCloseable {
         toolset.close();
     }
 
-    /** The host's assets as a desk: the same changes, the same order, the same events, whoever asks. */
-    private final class Desk implements AssetDesk {
+    /** The host's assets and data as a desk: the same changes, the same order, the same events, whoever asks. */
+    private final class Desk implements SessionDesk {
 
         @Override
         public Assets assets() {
@@ -574,6 +579,16 @@ public final class Host implements AutoCloseable {
         @Override
         public CompletableFuture<Change> note(String address, String note) {
             return noteAsset(address, note);
+        }
+
+        @Override
+        public SessionData data() {
+            return data;
+        }
+
+        @Override
+        public CompletableFuture<SessionData.Applied> change(dev.vexelray.maistro.data.Change c) {
+            return changeData(c);
         }
     }
 

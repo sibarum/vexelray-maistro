@@ -2,7 +2,6 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.archive.ConversationFiles;
 import dev.vexelray.maistro.assets.Asset;
-import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.DataFile;
 import dev.vexelray.maistro.data.SessionData;
@@ -12,6 +11,7 @@ import dev.vexelray.maistro.session.SessionCodec;
 import dev.vexelray.maistro.session.SessionFold;
 import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.session.Strand;
+import dev.vexelray.maistro.tools.SessionDesk;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -93,7 +93,7 @@ public final class HostServer implements Events, SessionHost {
     /** The clients hearing events. Guarded by this. */
     private final Set<PeerId> attached = new LinkedHashSet<>();
 
-    private HostServer(Conduit conduit, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+    private HostServer(Conduit conduit, Launch launch, Function<SessionDesk, Toolset> tools, Executor work,
                        ExecutorService owned, Path folder, Keeper keeper) {
         this.conduit = conduit;
         this.owned = owned;
@@ -135,7 +135,7 @@ public final class HostServer implements Events, SessionHost {
      * assets for its agents: the window's own host when it runs one in its process ({@code --host=local}), and a
      * test's. It owns that toolset, and closes it. Its processes are started and written to on virtual threads of its own.
      */
-    public static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Path folder) {
+    public static HostServer start(String name, Launch launch, Function<SessionDesk, Toolset> tools, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
         return start(name, launch, tools, threads, threads, folder);
     }
@@ -144,12 +144,12 @@ public final class HostServer implements Events, SessionHost {
      * As {@link #start(String, Launch, Function, Path)}, with the host's processes started and written to on
      * {@code work}: for a test that runs that work itself, when it chooses. {@code folder} null keeps nothing.
      */
-    public static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+    public static HostServer start(String name, Launch launch, Function<SessionDesk, Toolset> tools, Executor work,
                                    Path folder) {
         return start(name, launch, tools, work, null, folder);
     }
 
-    private static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+    private static HostServer start(String name, Launch launch, Function<SessionDesk, Toolset> tools, Executor work,
                                     ExecutorService owned, Path folder) {
         String endpoint = Endpoint.local(name);
         return open(LocalTransport.listening(name), () -> endpoint, launch, tools, work, owned, folder);
@@ -161,7 +161,7 @@ public final class HostServer implements Events, SessionHost {
      * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset
      * {@code tools} makes, and closes it.
      */
-    public static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Path folder) {
+    public static HostServer listen(Path socket, Launch launch, Function<SessionDesk, Toolset> tools, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
         return listen(socket, launch, tools, threads, threads, folder);
     }
@@ -170,12 +170,12 @@ public final class HostServer implements Events, SessionHost {
      * As {@link #listen(Path, Launch, Function, Path)}, with the host's processes started and written to on
      * {@code work}. {@code folder} null keeps nothing.
      */
-    public static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+    public static HostServer listen(Path socket, Launch launch, Function<SessionDesk, Toolset> tools, Executor work,
                                     Path folder) {
         return listen(socket, launch, tools, work, null, folder);
     }
 
-    private static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+    private static HostServer listen(Path socket, Launch launch, Function<SessionDesk, Toolset> tools, Executor work,
                                      ExecutorService owned, Path folder) {
         if (!Endpoint.fitsSocket(socket.toAbsolutePath())) {
             LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", socket.toAbsolutePath());
@@ -189,7 +189,7 @@ public final class HostServer implements Events, SessionHost {
      * then.
      */
     private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch,
-                                   Function<AssetDesk, Toolset> tools, Executor work, ExecutorService owned,
+                                   Function<SessionDesk, Toolset> tools, Executor work, ExecutorService owned,
                                    Path folder) {
         Conduit conduit = new DefaultConduit("maistro-host", transport, Wire.registry());
         HostServer server = new HostServer(conduit, launch, tools, work, owned, folder,

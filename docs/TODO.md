@@ -10,8 +10,8 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 6b ([sessions.md](sessions.md)): `data` and `change_data` on `maistro-session` for the main
-      agent, and the data given once to a strand started again with `--resume`.
+- [ ] Give a strand the session data again after Claude Code compacts its conversation, as after a `--resume`
+      ([sessions.md](sessions.md), *How the main agent uses it*): the compaction is not seen yet.
 - [ ] Session data in the window: move an item or a heading by hand, and undo a change from the log (`data.jsonl`
       keeps every one). Until undo, a heading is removed only once it is empty.
 - [ ] With agent-tools.md slice 2 (the journal): `Assets.writable()`, the working folder and the session's folder

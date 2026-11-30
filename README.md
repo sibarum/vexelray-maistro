@@ -372,6 +372,9 @@ The session data is checked with `fake-claude.cmd`, `--host=local` and a home of
 ticks one, edits the other, renames a heading, removes an empty one, adds a heading and an item under it and removes
 that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back from the session folder's
 `data.jsonl`, which reads as the nine changes made.
+`data-agent.txt`, with `fake-claude-data.cmd`, has the agent tick off a task the person added and note a decision
+through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
+`--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
 
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then

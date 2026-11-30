@@ -1,10 +1,10 @@
 package dev.vexelray.maistro;
 
 import dev.vexelray.maistro.archive.ConversationFiles;
-import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Launch;
 import dev.vexelray.maistro.host.RemoteHost;
+import dev.vexelray.maistro.tools.SessionDesk;
 import dev.vexelray.maistro.tools.Toolset;
 import sibarum.atchung.Sender;
 
@@ -91,7 +91,7 @@ interface HostOpener extends AutoCloseable {
 
         private final Launch launch;
         /** The tools for a host on a session folder, their config in that folder, changing that host's assets. */
-        private final BiFunction<Path, AssetDesk, Toolset> tools;
+        private final BiFunction<Path, SessionDesk, Toolset> tools;
         private final Path sessions;
         /** The hosts running, by conversation, oldest first. Guarded by this. */
         private final Map<String, HostServer> running = new LinkedHashMap<>();
@@ -100,7 +100,7 @@ interface HostOpener extends AutoCloseable {
         /** The host last opened, which the window is attached to. Guarded by this. */
         private HostServer current;
 
-        InProcess(Launch launch, BiFunction<Path, AssetDesk, Toolset> tools, Path sessions) {
+        InProcess(Launch launch, BiFunction<Path, SessionDesk, Toolset> tools, Path sessions) {
             this.launch = launch;
             this.tools = tools;
             this.sessions = sessions;

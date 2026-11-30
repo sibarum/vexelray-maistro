@@ -11,7 +11,7 @@ key ENTER
 await data.2.2.text Write the tests
 click data.2.1.tick
 settle
-click data.2.2.text
+click data.2.2.edit
 settle
 key CTRL+A
 type Write the unit tests

@@ -120,6 +120,30 @@ public final class Args {
         return out;
     }
 
+    /**
+     * An array of objects, required, of {@code min} to {@code max} items: each to be read by an {@code Args} of its
+     * own, whose problems are added here ({@link #problem}).
+     */
+    public List<JsonValue> objects(String key, int min, int max) {
+        JsonValue v = args.get(key);
+        if (!v.isArray()) {
+            problems.add(v.isNull() ? "'" + key + "' is required" : "'" + key + "' is an array of objects");
+            return List.of();
+        }
+        List<JsonValue> out = new ArrayList<>();
+        for (JsonValue item : v.items()) {
+            if (!item.isObject()) {
+                problems.add("'" + key + "' holds only objects, not " + item.toJson());
+                return List.of();
+            }
+            out.add(item);
+        }
+        if (out.size() < min || out.size() > max) {
+            problems.add("'" + key + "' holds " + min + " to " + max + " items, not " + out.size());
+        }
+        return out;
+    }
+
     /** A problem found after reading, for the same answer. */
     public void problem(String what) {
         problems.add(what);

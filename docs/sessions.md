@@ -4,7 +4,7 @@ Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one proc
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
 icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
 conversation, and the notice of an ask with nobody attached; and slice 5, the assets as the person and the agent keep them, but for the folders' say over the mutating tools,
-which waits for those tools; and slice 6a, the session data as the person keeps it. The rest is not. It sits under [design.md](design.md), whose
+which waits for those tools; and all of slice 6, the session data as the person and the main agent keep it. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -380,8 +380,16 @@ require:
    (pressed, a field), "agent" when the agent added it, and remove; then a field for a new heading. Headings and
    items are kept in step by key (`Keyed`), so a field being typed in survives a change elsewhere. Who made a change
    is `Asset.By` for now. Moving by hand and undo are not in the window yet.
-   *6b, not built: the agent's side.* `data` and `change_data` on `maistro-session`, run without asking; the agent
-   told the data exists, and given it once when a strand is started again with `--resume`.
+   *6b built 2026-11-29: the main agent's side.* `maistro-session` gains `data` (the lists, each heading and item
+   with its id, and the version) and `change_data` (up to 50 changes, made in order as the agent's against the version
+   it read; each answered applied with its id, or refused saying why, then the data after; an error only when none
+   was made). Both run without asking, since they change only Maistro's own state. The host's desk is a
+   `SessionDesk`, an `AssetDesk` and a `DataDesk`. The agent's system prompt says the data exists and what the two
+   tools are for; it is not given the lists each turn. A process started with `--resume` (after Stop and Resume, an
+   asset change, or anything else that starts a strand again) has its first message begin with the lists
+   (`SessionData.prompt`: each heading and item with its id, ticked or not, and the version), once; the transcript
+   keeps what the person said. A compaction is not seen yet, so the data is not given after one. An item's text
+   wraps, and is edited from its own icon, as a heading's name is.
 7. **The fork**, and its measured cost.
 
 Then the rest of the tools foundation (agent-tools.md, slice 2 on), with a session meaning a host.

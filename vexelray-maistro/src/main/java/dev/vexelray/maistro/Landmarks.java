@@ -172,9 +172,14 @@ final class Landmarks {
         return dataItem(h, i) + ".tick";
     }
 
-    /** The {@code i}th item's text, a button that turns into {@link #dataTextField}. */
+    /** The {@code i}th item's text. */
     static String dataText(int h, int i) {
         return dataItem(h, i) + ".text";
+    }
+
+    /** The button that turns the {@code i}th item's text into {@link #dataTextField}. */
+    static String dataEdit(int h, int i) {
+        return dataItem(h, i) + ".edit";
     }
 
     /** The field the {@code i}th item is changed in: Enter keeps it. */
