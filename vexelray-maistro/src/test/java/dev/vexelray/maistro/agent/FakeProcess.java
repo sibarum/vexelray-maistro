@@ -21,7 +21,7 @@ public final class FakeProcess implements AgentProcess {
     final CountDownLatch ended = new CountDownLatch(1);
     volatile int exitCode;
     public volatile boolean destroyed;
-    volatile boolean stdinClosed;
+    public volatile boolean stdinClosed;
     public volatile Consumer<String> responder = line -> { };
     public boolean exitOnStdinClose;
 

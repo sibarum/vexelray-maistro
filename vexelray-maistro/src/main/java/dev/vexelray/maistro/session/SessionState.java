@@ -58,7 +58,8 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
     }
 
     /**
-     * Conversation {@code c}, as it was saved, its data as it starts (the data is not in it, but in a log of its own).
+     * Conversation {@code c}, as it was saved, its data as it starts (the data is not in it, but in a log of its own),
+     * and its fork switched as it was saved, none run (what forks cost is in a log of its own too).
      * The agents are not running; each strand's next message starts its
      * agent with {@code --resume}. A message saved while it was held back is not held any more (nothing is keeping
      * it), so it loses that chip.
@@ -72,7 +73,8 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
                     false, AgentInfo.of(b.agent()), b.graph(), List.of()));
         }
         return new SessionState(new Meta(c.id(), c.title(), c.started()), next,
-                new MapState(c.graph(), c.positions(), c.mindTurn()), c.assets());
+                new MapState(c.graph(), c.positions(), c.mindTurn()), c.assets(), SessionData.START,
+                Forking.NONE.switched(c.keepLists()));
     }
 
     /** As it is saved at {@code savedAt}: what is still streaming loads as finished, an open ask as lapsed. */
@@ -86,16 +88,18 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         }
         Strand main = main();
         return new Conversation(meta.id(), meta.title(), meta.started(), savedAt, main.agent().saved(),
-                main.transcript(), map.graph(), map.positions(), map.turn(), branches, main.news(), assets);
+                main.transcript(), map.graph(), map.positions(), map.turn(), branches, main.news(), assets,
+                fork.on());
     }
 
     /**
-     * Whether there is anything to keep: something said in any strand, an asset, or a change to the data. A
+     * Whether there is anything to keep: something said in any strand, an asset, a change to the data, or the lists'
+     * switch turned off. A
      * conversation with none is not saved, so opening one and leaving leaves nothing behind; one set up with its assets
      * or its lists before anything is said is.
      */
     public boolean worthKeeping() {
-        if (!assets.isEmpty() || data.changed()) {
+        if (!assets.isEmpty() || data.changed() || !fork.on()) {
             return true;
         }
         for (Strand s : strands) {

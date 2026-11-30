@@ -86,7 +86,9 @@ public final class SessionFold {
         s.on(Wire.ASSET_REMOVED, (st, e) -> st.withAssets(a -> a.without(e.address())));
         s.on(Wire.ASSET_NOTED, (st, e) -> st.withAssets(a -> a.noted(e.address(), e.note())));
         s.on(Wire.DATA_CHANGED, SessionFold::dataChanged);
-        s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost())));
+        s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost(),
+                f.on())));
+        s.on(Wire.FORK_SWITCHED, (st, e) -> st.withFork(f -> f.switched(e.on())));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -334,11 +336,12 @@ public final class SessionFold {
     /** The conversation became the saved one the event carries; unchanged if it does not read. */
     public static SessionState resumed(SessionState st, Up.Resumed e) {
         try {
-            // The data is not in the conversation but in its own log, which the same host keeps: it carries over.
+            // The data is not in the conversation but in its own log, which the same host keeps: it carries over, and
+            // so does what the forks have cost. Whether they run is the conversation's own switch.
             SessionData data = st.data();
             Forking fork = st.fork();
             return SessionState.resumed(ConversationCodec.decode(e.conversation())).withData(d -> data)
-                    .withFork(f -> fork);
+                    .withFork(f -> fork.switched(f.on()));
         } catch (IllegalArgumentException x) {
             return st;
         }

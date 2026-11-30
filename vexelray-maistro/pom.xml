@@ -314,6 +314,13 @@
                 <version>3.5.2</version>
                 <configuration>
                     <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                    <!--
+                      No fork that keeps a session's lists current runs in a test unless the test builds one
+                      (host/ForkTest): a host fed a turn's result would otherwise start the Claude Code on the PATH.
+                    -->
+                    <systemPropertyVariables>
+                        <maistro.fork>off</maistro.fork>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <!--

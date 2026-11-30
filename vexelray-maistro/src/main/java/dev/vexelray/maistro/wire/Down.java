@@ -140,4 +140,20 @@ public final class Down {
                              @Field(nonNull = true) String heading, @Field(nonNull = true) String text, boolean done,
                              int position) {
     }
+
+    /**
+     * Keep the session's lists current after each turn of the main strand, or stop (docs/sessions.md, <i>The fork that
+     * keeps it current</i>): the conversation's switch, saved with it. Turned off, a fork running now is ended.
+     */
+    @IntrabufMessage(name = "maistro.SetForking", id = 2018, compat = Compat.BACKWARD)
+    public record SetForking(boolean on) {
+    }
+
+    /**
+     * Bring the session's lists in line with the conversation now: one fork of the main strand as it stands, switch on
+     * or off. One already running gets one more after it.
+     */
+    @IntrabufMessage(name = "maistro.RunFork", id = 2019, compat = Compat.BACKWARD)
+    public record RunFork() {
+    }
 }

@@ -106,6 +106,11 @@ public final class Lane implements AgentListener {
         host.emit(type, event);
     }
 
+    /** The Claude Code session this strand last ran in: what {@code --resume} carries on, and a fork copies. */
+    synchronized String lastSessionId() {
+        return lastSessionId;
+    }
+
     synchronized void resumeFrom(String sessionId) {
         lastSessionId = sessionId == null ? "" : sessionId;
     }

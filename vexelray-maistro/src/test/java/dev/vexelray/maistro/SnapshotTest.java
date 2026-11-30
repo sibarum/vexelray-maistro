@@ -163,6 +163,15 @@ class SnapshotTest {
         }
     }
 
+    /** How many turns the conversation saved in {@code file} has; -1 while it does not read. */
+    private static int saved(Path file) {
+        try {
+            return ConversationCodec.decode(Files.readString(file)).transcript().size();
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            return -1;
+        }
+    }
+
     @Test
     void theHostSavesTheConversationWhenATurnEndsWithNoWindowNeeded() throws Exception {
         client.send("hello");
@@ -173,10 +182,11 @@ class SnapshotTest {
         String id = server.state().meta().id();
         Path file = folder().resolve(ConversationFiles.FILE);
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!Files.exists(file) && System.nanoTime() < until) {
+        // The message alone is worth a save, so the file may be there before the reply is in it: wait for the reply.
+        while (System.nanoTime() < until && (!Files.exists(file) || saved(file) < 2)) {
             Thread.sleep(5);
         }
-        assertEquals(2, ConversationCodec.decode(Files.readString(file)).transcript().size());
+        assertEquals(2, saved(file));
         client = Client.connect(model = new Model(), server.endpoint(), "");
     }
 

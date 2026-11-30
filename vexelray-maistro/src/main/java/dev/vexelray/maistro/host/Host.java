@@ -303,6 +303,7 @@ public final class Host implements AutoCloseable {
         synchronized (assetsLock) {
             assets = c.assets();
         }
+        fork.switchTo(c.keepLists());
         lane(MAIN).resumeFrom(c.agent().sessionId());
         int highest = 0;
         for (Conversation.Branch b : c.branches()) {
@@ -319,6 +320,26 @@ public final class Host implements AutoCloseable {
      */
     void mainTurnEnded(String sessionId) {
         fork.after(sessionId);
+    }
+
+    /**
+     * Keep the session's lists current after each turn of the main strand, or stop: the conversation's switch, saved
+     * with it. Turned off, a fork running now is ended; what it changed stays.
+     */
+    public void keepListsCurrent(boolean on) {
+        fork.switchTo(on);
+        emit(Wire.FORK_SWITCHED, seq -> new Up.ForkSwitched(seq, "", on));
+    }
+
+    /**
+     * Bring the lists in line with the conversation now, switch on or off: one fork of the main strand as it last
+     * ended. The status line says why not, when there is nothing to copy yet or forks are off for this run.
+     */
+    public void updateListsNow() {
+        String why = fork.now(lane(MAIN).lastSessionId());
+        if (!why.isEmpty()) {
+            status(why);
+        }
     }
 
     /** Keep each fork's cost in {@code log} from now on: what the forks have cost so far. As the host starts. */

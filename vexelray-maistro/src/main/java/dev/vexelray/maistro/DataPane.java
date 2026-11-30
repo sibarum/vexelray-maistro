@@ -8,6 +8,7 @@ import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.icons.Icon;
+import dev.vexelray.gui.widget.Button;
 import dev.vexelray.gui.widget.IconButton;
 import dev.vexelray.gui.widget.TextField;
 import dev.vexelray.maistro.data.Change;
@@ -40,7 +41,11 @@ final class DataPane {
     /** Says while the fork keeps the lists current, and why the last one could not; hidden otherwise. */
     private final Node chip;
     private Forking forkShown;
+    /** The conversation's switch: on, a fork brings the lists in line after each turn. Shows the model; a press asks. */
+    private final IconButton keep;
     private volatile Predicate<Change> send = c -> false;
+    private volatile java.util.function.Consumer<Boolean> switchTo = on -> { };
+    private volatile Runnable updateNow = () -> { };
     private SessionData shown;
     /** How many headings, and how many items under each, the landmarks were last set for: the rest are cleared. */
     private final List<Integer> marked = new ArrayList<>();
@@ -60,9 +65,22 @@ final class DataPane {
         chip = gui.text("").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM))
                 .wordWrap(true).width(Length.FILL).visible(false);
         gui.landmark(Landmarks.DATA_FORK, chip);
+        // A toggle that shows what the host last said, not one that flips itself: a press asks for the other state,
+        // and the switch moves when the host says it did, as the items' ticks do.
+        keep = new IconButton(gui, Icon.CHECK, "Keep the lists current after each turn").size(Type.TARGET, Type.ICON)
+                .toggle(true).on(true);
+        Presses.on(gui, keep, () -> switchTo.accept(!keep.on()));
+        gui.landmark(Landmarks.DATA_FORK_SWITCH, keep.node());
+        Node keepWords = gui.text("keep current after each turn").font(Type.UI).textSize(Type.LABEL)
+                .textColor(gui.theme().color(Role.DIM)).wordWrap(true).width(Length.grow(1f));
+        Button now = new Button(gui, "Update now").kind(Button.Kind.GHOST);
+        Presses.on(gui, now, () -> updateNow.run());
+        gui.landmark(Landmarks.DATA_FORK_NOW, now.node());
+        Node keeping = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                .children(keep.node(), keepWords, now.node());
         root = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH)
                 .padding(Type.TIGHT, Type.GUTTER)
-                .children(chip, list, faint("Add a heading:"), headingField.node());
+                .children(keeping, chip, list, faint("Add a heading:"), headingField.node());
         gui.landmark(Landmarks.CONTEXT_DATA, root);
     }
 
@@ -73,6 +91,12 @@ final class DataPane {
     /** Where each edit goes: true when it was sent, so a field it was typed in can be emptied. */
     void onChange(Predicate<Change> sender) {
         this.send = sender;
+    }
+
+    /** What the switch asks for (keep the lists current after each turn, or not), and what Update now does. */
+    void onFork(java.util.function.Consumer<Boolean> switchTo, Runnable updateNow) {
+        this.switchTo = switchTo;
+        this.updateNow = updateNow;
     }
 
     /** Bring the lists up to {@code data}. Called on every change to the model; does nothing unless the data changed. */
@@ -86,18 +110,23 @@ final class DataPane {
     }
 
     /**
-     * Say what the fork that keeps the lists current is doing: running, or why the last one failed. Nothing once one has
-     * ended well, since its changes show in the lists themselves.
+     * Say what the fork that keeps the lists current is doing: running, or why the last one failed or stopped. Nothing
+     * once one has ended well, since its changes show in the lists themselves. The switch shows whether one runs after
+     * each turn.
      */
     synchronized void show(Forking fork) {
         if (fork.equals(forkShown)) {
             return;
         }
         forkShown = fork;
+        keep.on(fork.on()).tip(fork.on() ? "On: the lists are brought in line after each turn. Press to stop."
+                : "Off: the lists change only when you or the agent change them. Press to keep them current.");
         if (fork.running()) {
             chip.text("keeping the lists current…").visible(true);
         } else if (fork.failed()) {
             chip.text("the lists could not be kept current: " + fork.detail()).visible(true);
+        } else if (fork.stopped()) {
+            chip.text("stopped: what it changed before then stays").visible(true);
         } else {
             chip.visible(false);
         }

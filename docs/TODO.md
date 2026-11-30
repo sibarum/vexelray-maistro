@@ -10,8 +10,6 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 7b ([sessions.md](sessions.md)): the fork turned off per session, kept with the conversation, and
-      run on demand from the window; then the Sessions milestone's retrospective.
 - [ ] When the fork runs: after every turn it about doubles a short conversation's cost (sessions.md, *What it
       costs*). Try running it only at rest, or every few turns, and measure what is missed.
 - [ ] In the context pane's narrow column a list's items wrap to many lines beside their three icons: show the edit

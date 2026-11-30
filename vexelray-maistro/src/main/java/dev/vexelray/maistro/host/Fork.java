@@ -51,6 +51,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>A turn that ends while a fork runs gets no fork of its own: one more runs when the current one ends, from the
  * conversation as it is then. A fork runs on the host's {@code work}; its process's events arrive on its reader thread.
+ *
+ * <h2>The person's switch</h2>
+ *
+ * <p>Whether one runs after each turn is the conversation's to say ({@link #switchTo}), saved with it; turned off, the
+ * one running is ended and none waiting runs. {@link #now} runs one whatever the switch says. {@link Setup#OFF} is this
+ * run of Maistro's, for tests and measurement, and no switch turns it back on.
  */
 final class Fork implements AutoCloseable {
 
@@ -62,6 +68,18 @@ final class Fork implements AutoCloseable {
     /** What the fork is told when it asks for any other tool. */
     static final String GATED = "This is the fork that keeps the session's data current: it may use only the "
             + "maistro-session tools data and change_data. Use those, then answer done.";
+
+    /** What a fork that was ended because the switch was turned off says it came to. */
+    static final String STOPPED = "it was stopped when the lists were turned off";
+
+    /** Why Update now does nothing in a run of Maistro with forks off. */
+    static final String OFF_HERE = "Forks are off in this run of Maistro (-Dmaistro.fork=off).";
+
+    /** Why Update now does nothing before the agent has answered. */
+    static final String NOTHING_YET = "There is nothing to bring the lists in line with yet: the agent has not answered.";
+
+    /** How long closing waits for a run whose process it ended to finish ending: it writes its log line, then goes. */
+    static final Duration CLOSING = Duration.ofSeconds(10);
 
     /** How long a fork may run before it is ended and said to have failed. */
     static final Duration LIMIT = Duration.ofMinutes(5);
@@ -115,6 +133,12 @@ final class Fork implements AutoCloseable {
     private boolean running;
     private boolean again;
     private boolean closed;
+    /** Whether one runs after each turn: the conversation's switch. */
+    private boolean on = true;
+    /** The switch was turned off while this run went on: it is ended, and says so. */
+    private boolean stopping;
+    /** The thread a run is on, from when it begins until it has ended and said so: what {@link #close} waits for. */
+    private Thread runner;
     private String session = "";
     private AgentSession process;
     private Forking totals = Forking.NONE;
@@ -148,8 +172,51 @@ final class Fork implements AutoCloseable {
         if (setup == Setup.OFF || sessionId.isEmpty()) {
             return;
         }
+        run(sessionId, false);
+    }
+
+    /**
+     * Run one now, of Claude Code session {@code sessionId}, whatever the switch says; one more after the one running,
+     * if one is. Returns at once: why none will run, or empty.
+     */
+    String now(String sessionId) {
+        if (setup == Setup.OFF) {
+            return OFF_HERE;
+        }
+        if (sessionId.isEmpty()) {
+            return NOTHING_YET;
+        }
+        run(sessionId, true);
+        return "";
+    }
+
+    /**
+     * Whether one runs after each turn. Turned off, none waiting runs, and the one running is ended, on a thread of its
+     * own (not {@code work}, where the run itself is waiting for its process to end); what it changed stays.
+     */
+    void switchTo(boolean on) {
+        AgentSession s;
         synchronized (this) {
-            if (closed) {
+            this.on = on;
+            if (on || !running) {
+                return;
+            }
+            again = false;
+            stopping = true;
+            s = process;
+        }
+        if (s != null) {
+            try {
+                calls.execute(s::close);
+            } catch (RejectedExecutionException closing) {
+                s.close();
+            }
+        }
+    }
+
+    private void run(String sessionId, boolean always) {
+        synchronized (this) {
+            if (closed || !(on || always)) {
                 return;
             }
             session = sessionId;
@@ -169,12 +236,35 @@ final class Fork implements AutoCloseable {
     }
 
     private void runWhileAsked() {
+        synchronized (this) {
+            runner = Thread.currentThread();
+        }
+        try {
+            runEach();
+        } finally {
+            synchronized (this) {
+                running = false;
+                runner = null;
+                notifyAll();
+            }
+        }
+    }
+
+    private void runEach() {
         while (true) {
             String sid;
             synchronized (this) {
                 if (closed) {
                     running = false;
                     return;
+                }
+                if (stopping) {
+                    // Turned off before this one began: it does not, unless one was asked for since.
+                    stopping = false;
+                    if (!again) {
+                        running = false;
+                        return;
+                    }
                 }
                 sid = session;
                 again = false;
@@ -215,12 +305,18 @@ final class Fork implements AutoCloseable {
             notStarted("Claude Code could not be started: " + e.getMessage());
             return;
         }
+        boolean early;
         synchronized (this) {
             if (closed) {
                 s.close();
                 return;
             }
             process = s;
+            early = stopping;
+        }
+        if (early) {
+            // Turned off between the start and now: ended as it would have been had it been running then.
+            s.close();
         }
         LOG.info("a fork of {} started ({})", sid, setup.label);
         AgentEvent.Result result = null;
@@ -242,15 +338,21 @@ final class Fork implements AutoCloseable {
                 why = String.valueOf(e.getCause());
             }
         }
+        boolean stopped;
         synchronized (this) {
             process = null;
+            stopped = stopping;
+            stopping = false;
         }
         s.close();
         boolean ok = result != null && result.success();
         if (result != null && !result.success()) {
             why = result.resultText().isEmpty() ? result.subtype() : result.resultText();
         }
-        ended(started, ok, why, result);
+        if (stopped && !ok) {
+            why = STOPPED;
+        }
+        ended(started, ok, stopped && !ok, why, result);
     }
 
     private AgentSession.Options options(java.nio.file.Path exe, String sid) throws IOException {
@@ -284,7 +386,11 @@ final class Fork implements AutoCloseable {
         say(Forking.FAILED, why);
     }
 
-    private void ended(long started, boolean ok, String why, AgentEvent.Result r) {
+    /**
+     * One run ended: written to the log, counted, and said. One that was stopped is a run like a failed one; Claude Code
+     * says what a run cost only in its result, so one stopped before that is counted as costing nothing.
+     */
+    private void ended(long started, boolean ok, boolean stopped, String why, AgentEvent.Result r) {
         int made = changes.get();
         long took = System.currentTimeMillis() - started;
         AgentEvent.Usage u = r == null ? AgentEvent.Usage.NONE : r.usage();
@@ -298,7 +404,7 @@ final class Fork implements AutoCloseable {
         synchronized (this) {
             totals = new Forking(Forking.IDLE, "", totals.runs() + 1, totals.cost() + cost);
         }
-        say(ok ? Forking.DONE : Forking.FAILED, detail);
+        say(ok ? Forking.DONE : stopped ? Forking.STOPPED : Forking.FAILED, detail);
     }
 
     private void say(String state, String detail) {
@@ -309,6 +415,10 @@ final class Fork implements AutoCloseable {
         host.emit(Wire.FORK_STATE, seq -> new Up.ForkState(seq, "", state, detail, t.runs(), t.cost()));
     }
 
+    /**
+     * End the fork: its process, if one runs, and then wait for its run to finish ending, so nothing of it is written
+     * into the session's folder after the host has gone. A run asked for and not yet begun never begins.
+     */
     @Override
     public void close() {
         AgentSession s;
@@ -319,6 +429,22 @@ final class Fork implements AutoCloseable {
         }
         if (s != null) {
             s.close();
+        }
+        synchronized (this) {
+            long until = System.nanoTime() + CLOSING.toNanos();
+            while (runner != null && runner != Thread.currentThread()) {
+                long left = until - System.nanoTime();
+                if (left <= 0) {
+                    LOG.warn("a fork's run had not ended {} s after it was closed", CLOSING.toSeconds());
+                    break;
+                }
+                try {
+                    wait(Math.max(1, left / 1_000_000));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
         calls.shutdownNow();
     }

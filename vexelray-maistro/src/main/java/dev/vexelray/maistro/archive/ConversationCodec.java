@@ -36,9 +36,10 @@ public final class ConversationCodec {
     /** Written into every file, so a later build can tell which shape it is reading. */
     /**
      * 2 added {@code branches}; a file of format 1 has none, and reads as a conversation without branches. 3 added
-     * {@code assets}; a file of an earlier format has none.
+     * {@code assets}; a file of an earlier format has none. 4 added {@code keepLists}; a file of an earlier format
+     * keeps its lists current, as every conversation did then.
      */
-    public static final int FORMAT = 3;
+    public static final int FORMAT = 4;
 
     private ConversationCodec() {
     }
@@ -67,6 +68,7 @@ public final class ConversationCodec {
                 .put("branches", new JsonValue.Arr(branches))
                 .put("news", JsonValue.Arr.ofStrings(c.news()))
                 .put("assets", assets(c.assets()))
+                .put("keepLists", c.keepLists())
                 .build()
                 .toJson();
     }
@@ -122,7 +124,8 @@ public final class ConversationCodec {
         }
         return new Conversation(id, v.get("title").asString(), v.get("started").asLong(0), v.get("saved").asLong(0),
                 agent(v.get("agent")), transcript(v.get("transcript")), graph(m), positions(m.get("positions")),
-                (int) m.get("turn").asLong(0), branches, strings(v.get("news")), assets(v.get("assets")));
+                (int) m.get("turn").asLong(0), branches, strings(v.get("news")), assets(v.get("assets")),
+                v.get("keepLists").asBool(true));
     }
 
     // ---- the assets ----------------------------------------------------------------------------------------------

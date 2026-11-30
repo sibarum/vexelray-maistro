@@ -522,6 +522,23 @@ final class Client implements AutoCloseable {
     }
 
     /**
+     * Keep the lists current after each turn, or stop: the conversation's switch. The switch moves when the host says
+     * it did; with no host attached, the status line says so.
+     */
+    void keepListsCurrent(boolean on) {
+        if (!down(Wire.SET_FORKING, new Down.SetForking(on))) {
+            model.say(NO_HOST_FOR_DATA);
+        }
+    }
+
+    /** Bring the lists in line with the conversation now; the host says on the status line if it cannot. */
+    void updateListsNow() {
+        if (!down(Wire.RUN_FORK, new Down.RunFork())) {
+            model.say(NO_HOST_FOR_DATA);
+        }
+    }
+
+    /**
      * Start a branch from the focused node of the map; the host names it, and it is shown once it is made. Its
      * process starts with its first message.
      *

@@ -236,4 +236,9 @@ public final class Up {
     public record ForkState(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String state,
                             @Field(nonNull = true) String detail, int runs, double cost) implements Event {
     }
+
+    /** The conversation's switch for the fork that keeps its lists current is {@code on} now ({@code session.Forking}). */
+    @IntrabufMessage(name = "maistro.ForkSwitched", id = 2128, compat = Compat.BACKWARD)
+    public record ForkSwitched(long seq, @Field(nonNull = true) String strand, boolean on) implements Event {
+    }
 }

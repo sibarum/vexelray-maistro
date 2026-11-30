@@ -87,6 +87,21 @@ class KeeperTest {
     }
 
     @Test
+    void theListsSwitchIsWrittenEachTimeItMoves() throws Exception {
+        Keeper k = keeper();
+        SessionState one = said(SessionState.startingAt(1), "plan the release");
+        k.offer(one);
+        awaitSaves(1);
+        SessionState off = one.withFork(f -> f.switched(false));
+        k.offer(off);
+        awaitSaves(2);
+        assertFalse(read(off).keepLists(), "a switch turned with nothing else changed is still saved");
+        k.offer(off.withFork(f -> f.switched(true)));
+        awaitSaves(3);
+        k.close(off.withFork(f -> f.switched(true)));
+    }
+
+    @Test
     void aConversationWithNothingSaidIsNotWritten() throws Exception {
         Keeper k = keeper();
         SessionState empty = SessionState.startingAt(1);

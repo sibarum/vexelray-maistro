@@ -201,7 +201,14 @@ claude -p --resume <session> --fork-session --no-session-persistence <the main s
 - **One at a time.** A turn that ends while a fork runs is not given a fork of its own: one more runs when the current
   one finishes, from the conversation as it is then. A fork that fails is logged and shown as a chip on the data, and
   touches nothing it had not already changed. One that runs five minutes is ended.
-- **It can be turned off** per session, and run on demand from the window.
+- **It can be turned off** per conversation, and run on demand. A switch at the top of the lists ("keep current
+  after each turn") is the conversation's, saved with it (`keepLists` in `conversation.json`, format 4; an older file
+  reads as on). Turned off, no fork runs after a turn, none waiting runs, and one running is ended: what it changed
+  stays, the chip says it stopped, and it is counted as a run that cost nothing, because Claude Code says what a run
+  cost only in its result. **Update now** runs one fork of the main strand as it last ended, switch on or off (one more
+  after the one running, if one is); before the agent has answered there is nothing to copy, and the status line says
+  so. `-Dmaistro.fork=off` turns forks off for a run of Maistro, and the build runs its tests with it, so only a test
+  that builds a fork (`host/ForkTest`) has one; no switch turns them back on.
 
 ### How the main agent uses it
 
@@ -410,7 +417,15 @@ require:
    `forks.jsonl`'s totals. The lists show a chip while it runs and when it failed, its items say "added by the fork",
    and SESSION reads "lists kept: $0.0123 in 1". A fork that never started a process (no Claude Code) says why and is
    not counted. Measured as *What it costs* says; the same setup stays.
-   *7b, not built:* the fork turned off per session (kept with the conversation) and run on demand from the window.
+   *7b built 2026-11-30: the switch, and Update now.* `Forking.on` is the conversation's switch: `Conversation.keepLists`
+   saves it (format 4), `SessionState.resumed` and `saved` carry it, the snapshot has it, the keeper saves a change
+   to it alone, and a conversation with only the switch turned off is worth keeping. `Down.SetForking` turns it
+   (`Up.ForkSwitched` says it turned), and `Down.RunFork` runs one now from the main lane's last session id
+   (`Lane.lastSessionId`). `Fork.switchTo(false)` drops one waiting and ends the one running on a thread of its own;
+   that run ends `Forking.STOPPED`. Closing a fork now waits for a run in progress to finish ending, so nothing of it
+   is written into the session's folder after the host has gone (7a's fork could write `mcp.json` there after a
+   test had deleted it). The lists' top row is the switch (an icon toggle, which moves when the host says it did, as
+   the items' ticks do), its words and Update now (landmarks `data.fork.switch`, `data.fork.now`).
 
 Then the rest of the tools foundation (agent-tools.md, slice 2 on), with a session meaning a host.
 

@@ -43,6 +43,10 @@ public final class Wire {
             MessageType.of(Down_NoteAssetIntrabuf.CODEC, Down.NoteAsset.class);
     public static final MessageType<Down.ChangeData> CHANGE_DATA =
             MessageType.of(Down_ChangeDataIntrabuf.CODEC, Down.ChangeData.class);
+    public static final MessageType<Down.SetForking> SET_FORKING =
+            MessageType.of(Down_SetForkingIntrabuf.CODEC, Down.SetForking.class);
+    public static final MessageType<Down.RunFork> RUN_FORK =
+            MessageType.of(Down_RunForkIntrabuf.CODEC, Down.RunFork.class);
 
     // ---- up
 
@@ -94,15 +98,18 @@ public final class Wire {
             MessageType.of(Up_DataChangedIntrabuf.CODEC, Up.DataChanged.class);
     public static final MessageType<Up.ForkState> FORK_STATE =
             MessageType.of(Up_ForkStateIntrabuf.CODEC, Up.ForkState.class);
+    public static final MessageType<Up.ForkSwitched> FORK_SWITCHED =
+            MessageType.of(Up_ForkSwitchedIntrabuf.CODEC, Up.ForkSwitched.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
-            RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET, CHANGE_DATA,
+            RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET, CHANGE_DATA, SET_FORKING,
+            RUN_FORK,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
             ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED,
-            DATA_CHANGED, FORK_STATE);
+            DATA_CHANGED, FORK_STATE, FORK_SWITCHED);
 
     // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
 

@@ -223,6 +223,72 @@ class ForkTest {
     }
 
     @Test
+    void withTheSwitchOffNoTurnGetsAForkButUpdateNowRunsOne() {
+        try (Fork f = fork(Fork.Setup.SAME, playing(() -> { }))) {
+            f.switchTo(false);
+            f.after("s1");
+            runQueued();
+            assertTrue(commands.isEmpty(), "no fork after a turn");
+            assertEquals("", f.now("s2"));
+            runQueued();
+        }
+        assertEquals(1, commands.size());
+        assertTrue(commands.getFirst().contains("s2"));
+        assertEquals(Forking.DONE, of(Up.ForkState.class).getLast().state());
+    }
+
+    @Test
+    void updateNowSaysWhyNotWithNothingToCopyOrForksOffInThisRun() {
+        try (Fork f = fork(Fork.Setup.SAME, playing(() -> { }))) {
+            assertEquals(Fork.NOTHING_YET, f.now(""));
+        }
+        try (Fork f = fork(Fork.Setup.OFF, playing(() -> { }))) {
+            f.switchTo(true);
+            assertEquals(Fork.OFF_HERE, f.now("s1"), "no switch turns a run's forks back on");
+        }
+        runQueued();
+        assertTrue(commands.isEmpty());
+    }
+
+    @Test
+    void turningTheSwitchOffEndsTheForkRunningAndNoneWaitingRuns() throws Exception {
+        Fork[] f = new Fork[1];
+        f[0] = fork(Fork.Setup.SAME, (command, dir, env) -> {
+            commands.add(command);
+            FakeProcess p = new FakeProcess();
+            processes.add(p);
+            p.exitOnStdinClose = true;
+            p.responder = line -> {
+                if (line.contains("background copy")) {
+                    // Midway: a turn ends meanwhile, and then the person turns the lists off.
+                    f[0].after("s2");
+                    f[0].switchTo(false);
+                }
+            };
+            return p;
+        });
+        f[0].after("s1");
+        runQueued();
+        f[0].close();
+        assertEquals(1, commands.size(), "the turn that ended meanwhile gets none");
+        assertTrue(processes.getFirst().stdinClosed, "its process was ended");
+        Up.ForkState last = of(Up.ForkState.class).getLast();
+        assertEquals(Forking.STOPPED, last.state());
+        assertEquals(Fork.STOPPED, last.detail());
+        assertEquals(1, last.runs(), "a stopped run counts");
+        assertTrue(Files.readAllLines(home.resolve(ForkLog.FILE)).getFirst().contains(Fork.STOPPED));
+    }
+
+    @Test
+    void theHostSaysTheSwitchAndUpdateNowSaysWhyNotWhenForksAreOffInThisRun() {
+        host.keepListsCurrent(false);
+        assertEquals(List.of(false), of(Up.ForkSwitched.class).stream().map(Up.ForkSwitched::on).toList());
+        host.updateListsNow();
+        // The build runs its tests with -Dmaistro.fork=off, which the host's own fork reads: the override wins.
+        assertEquals(Fork.OFF_HERE, of(Up.Status.class).getLast().text());
+    }
+
+    @Test
     void noForkRunsWhenTurnedOffOrWithNoSession() {
         try (Fork f = fork(Fork.Setup.OFF, playing(() -> { }))) {
             f.after("s1");

@@ -381,7 +381,9 @@ The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `-
 refused Bash and notes a decision with `change_data`, which the lists show "added by the fork", and SESSION reads
 "lists kept: $0.0123 in 1"; `forks.jsonl` has the run. `measure.txt` measures the real cost: against a signed-in
 Claude Code, with `--keep-going` and `-Dmaistro.fork=same` or `lean` in `-Dapp.jvmArgs`, three short turns, each
-followed by a fork; compare the two runs' `forks.jsonl`.
+followed by a fork; compare the two runs' `forks.jsonl`. `fork-switch.txt`, the same way, turns the switch off and
+sends a message (no fork runs: SESSION still reads "-"), presses Update now (the fork's decision comes up, "$0.0123
+in 1"), then stops the host and resumes: the switch comes back off, and the next turn gets no fork.
 
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then

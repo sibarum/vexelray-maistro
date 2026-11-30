@@ -96,7 +96,7 @@ final class Keeper {
     private boolean unchanged(SessionState s) {
         SessionState w = written;
         if (w == null || !w.meta().equals(s.meta()) || !w.map().equals(s.map()) || !w.assets().equals(s.assets())
-                || w.strands().size() != s.strands().size()) {
+                || w.fork().on() != s.fork().on() || w.strands().size() != s.strands().size()) {
             return false;
         }
         for (int i = 0; i < s.strands().size(); i++) {

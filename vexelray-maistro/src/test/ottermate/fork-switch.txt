@@ -1,0 +1,38 @@
+await composer
+await status.host running
+settle
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+click data.fork.switch
+settle
+click composer
+type which toolchain?
+key ENTER
+await status.agent idle
+settle
+settle
+await context.forks -
+shot target/fork-switch-off.png
+click data.fork.now
+await data.4.1.text Build with the release toolchain
+await context.forks $0.0123 in 1
+settle
+find added by the fork
+shot target/fork-switch-now.png
+key CTRL+SHIFT+Q
+await status.host paused
+click host.resume
+await status.host running
+settle
+click composer
+type and the tests?
+key ENTER
+await status.agent idle
+settle
+settle
+await context.forks $0.0123 in 1
+tree
+shot target/fork-switch-resumed.png

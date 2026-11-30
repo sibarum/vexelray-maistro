@@ -28,10 +28,19 @@ import java.util.Map;
  * @param branches  the branches still open, each with its own transcript, agent and staged map
  * @param news      what the main agent is still to be told: branches merged since it last spoke
  * @param assets    what the session works on (docs/sessions.md, <i>Assets</i>)
+ * @param keepLists whether a fork keeps the session's lists current after each turn of the main strand
+ *                  (docs/sessions.md, <i>The fork that keeps it current</i>): the person's switch
  */
 public record Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
                            MapGraph graph, Map<String, Layout.Point> positions, int mindTurn,
-                           List<Branch> branches, List<String> news, Assets assets) {
+                           List<Branch> branches, List<String> news, Assets assets, boolean keepLists) {
+
+    /** A conversation whose lists are kept current, as one is until the person says otherwise. */
+    public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
+                        MapGraph graph, Map<String, Layout.Point> positions, int mindTurn, List<Branch> branches,
+                        List<String> news, Assets assets) {
+        this(id, title, started, saved, agent, transcript, graph, positions, mindTurn, branches, news, assets, true);
+    }
 
     /** A conversation with no branches. */
     public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
