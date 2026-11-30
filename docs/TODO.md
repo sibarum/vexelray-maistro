@@ -10,8 +10,6 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] When the fork runs: after every turn it about doubles a short conversation's cost (sessions.md, *What it
-      costs*). Try running it only at rest, or every few turns, and measure what is missed.
 - [ ] In the context pane's narrow column a list's items wrap to many lines beside their three icons: show the edit
       and remove icons only for the item in focus, or put them on a row of their own.
 - [ ] Give a strand the session data again after Claude Code compacts its conversation, as after a `--resume`

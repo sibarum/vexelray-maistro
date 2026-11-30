@@ -142,19 +142,44 @@ final class Fork implements AutoCloseable {
     private String session = "";
     private AgentSession process;
     private Forking totals = Forking.NONE;
+    /** How many turns of the main strand have ended since a run last began. */
+    private int behind;
+    /** Cancels the run waiting for the conversation to rest; null when none waits. */
+    private Runnable resting;
+    /** What the last run came to, said again with each change to {@link #behind}. */
+    private String lastState = Forking.IDLE;
+    private String lastDetail = "";
+
+    private final Pacing pacing;
+    private final Pacing.Later later;
 
     Fork(Host host, SessionDesk desk, String app) {
-        this(host, desk, app, Setup.named(System.getProperty("maistro.fork", "")), null);
+        this(host, desk, app, Setup.named(System.getProperty("maistro.fork", "")), null, Pacing.fromProperties(),
+                Pacing.Later.timer());
     }
 
     /**
+     * After every turn, as a test of what a run does wants it.
+     *
      * @param launcher what starts the fork's process: null for Claude Code itself, a stand-in in a test
      */
     Fork(Host host, SessionDesk desk, String app, Setup setup, AgentProcess.Launcher launcher) {
+        this(host, desk, app, setup, launcher, Pacing.EACH_TURN, Pacing.Later.timer());
+    }
+
+    /**
+     * @param pacing when a run follows a turn ({@link Pacing})
+     * @param later  what waits for the conversation to rest: a timer, or a test's hand
+     */
+    Fork(Host host, SessionDesk desk, String app, Setup setup, AgentProcess.Launcher launcher, Pacing pacing,
+         Pacing.Later later) {
         this.host = host;
         this.setup = setup;
         this.launcher = launcher;
+        this.pacing = pacing;
+        this.later = later;
         this.tools = new McpServer("maistro-session", app, new SessionTools(new Counting(desk), Author.FORK).tools());
+        LOG.debug("a fork runs {} after a turn, or at once after {} without one", pacing.rest(), pacing.every());
     }
 
     /** Keep each run's cost in {@code log}, and carry on the totals already there. Before any turn ends. */
@@ -165,14 +190,60 @@ final class Fork implements AutoCloseable {
     }
 
     /**
-     * A turn of the main strand ended, in Claude Code session {@code sessionId}: run a fork of it, or one more after
-     * the one running. Returns at once.
+     * A turn of the main strand ended, in Claude Code session {@code sessionId}: a fork runs once the conversation has
+     * rested ({@link Pacing}), or now if too many turns have ended without one, or one more after the one running.
+     * Returns at once.
      */
     void after(String sessionId) {
         if (setup == Setup.OFF || sessionId.isEmpty()) {
             return;
         }
-        run(sessionId, false);
+        boolean now;
+        synchronized (this) {
+            if (closed || !on) {
+                return;
+            }
+            session = sessionId;
+            behind++;
+            cancelRest();
+            now = pacing.now(behind);
+            if (!now) {
+                resting = later.after(pacing.rest(), this::rested);
+            }
+        }
+        if (now) {
+            run(sessionId, false);
+        } else {
+            sayAgain();
+        }
+    }
+
+    /** The person said something to the main strand: the conversation is not resting, so the run waits for it to. */
+    void turnStarted() {
+        synchronized (this) {
+            cancelRest();
+        }
+    }
+
+    /** The conversation rested: the run that waited for it. On the timer's thread; the run is on {@code work}. */
+    private void rested() {
+        String sid;
+        synchronized (this) {
+            resting = null;
+            if (closed || !on || behind == 0) {
+                return;
+            }
+            sid = session;
+        }
+        run(sid, false);
+    }
+
+    /** Guarded by this. */
+    private void cancelRest() {
+        if (resting != null) {
+            resting.run();
+            resting = null;
+        }
     }
 
     /**
@@ -186,6 +257,9 @@ final class Fork implements AutoCloseable {
         if (sessionId.isEmpty()) {
             return NOTHING_YET;
         }
+        synchronized (this) {
+            cancelRest();
+        }
         run(sessionId, true);
         return "";
     }
@@ -196,14 +270,25 @@ final class Fork implements AutoCloseable {
      */
     void switchTo(boolean on) {
         AgentSession s;
+        boolean wasBehind;
         synchronized (this) {
             this.on = on;
-            if (on || !running) {
+            if (on) {
                 return;
             }
-            again = false;
-            stopping = true;
-            s = process;
+            // Off, nothing is waiting to catch up: a run waiting to rest does not, and the turns behind are no one's.
+            cancelRest();
+            wasBehind = behind > 0;
+            behind = 0;
+            s = null;
+            if (running) {
+                again = false;
+                stopping = true;
+                s = process;
+            }
+        }
+        if (wasBehind) {
+            sayAgain();
         }
         if (s != null) {
             try {
@@ -268,6 +353,7 @@ final class Fork implements AutoCloseable {
                 }
                 sid = session;
                 again = false;
+                behind = 0;
             }
             runOnce(sid);
             synchronized (this) {
@@ -409,10 +495,25 @@ final class Fork implements AutoCloseable {
 
     private void say(String state, String detail) {
         Forking t;
+        int b;
         synchronized (this) {
             t = totals;
+            b = behind;
+            lastState = state;
+            lastDetail = detail;
         }
-        host.emit(Wire.FORK_STATE, seq -> new Up.ForkState(seq, "", state, detail, t.runs(), t.cost()));
+        host.emit(Wire.FORK_STATE, seq -> new Up.ForkState(seq, "", state, detail, t.runs(), t.cost(), b));
+    }
+
+    /** Say the last run's state again, with how many turns are behind it now. */
+    private void sayAgain() {
+        String state;
+        String detail;
+        synchronized (this) {
+            state = lastState;
+            detail = lastDetail;
+        }
+        say(state, detail);
     }
 
     /**
@@ -426,7 +527,9 @@ final class Fork implements AutoCloseable {
             closed = true;
             s = process;
             process = null;
+            cancelRest();
         }
+        later.close();
         if (s != null) {
             s.close();
         }

@@ -128,7 +128,7 @@ final class Landmarks {
     static final String CONTEXT_DATA = "context.data";
     /** What the fork keeping the lists current is doing, above them: shown while it runs, and when it failed. */
     static final String DATA_FORK = "data.fork";
-    /** The switch: on, a fork keeps the lists current after each turn. Pressed, it asks for the other state. */
+    /** The switch: on, a fork keeps the lists current as the conversation rests. Pressed, it asks for the other state. */
     static final String DATA_FORK_SWITCH = "data.fork.switch";
     /** Update now: one fork, of the conversation as it stands, switch on or off. */
     static final String DATA_FORK_NOW = "data.fork.now";

@@ -87,7 +87,7 @@ public final class SessionFold {
         s.on(Wire.ASSET_NOTED, (st, e) -> st.withAssets(a -> a.noted(e.address(), e.note())));
         s.on(Wire.DATA_CHANGED, SessionFold::dataChanged);
         s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost(),
-                f.on())));
+                f.on(), e.behind())));
         s.on(Wire.FORK_SWITCHED, (st, e) -> st.withFork(f -> f.switched(e.on())));
     }
 

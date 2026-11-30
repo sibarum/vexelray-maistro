@@ -50,7 +50,8 @@ public final class SessionCodec {
                 .put("assets", ConversationCodec.assets(s.assets()))
                 .put("data", DataCodec.data(s.data()))
                 .put("fork", JsonValue.Obj.builder().put("state", s.fork().state()).put("detail", s.fork().detail())
-                        .put("runs", s.fork().runs()).put("cost", s.fork().cost()).put("on", s.fork().on()).build())
+                        .put("runs", s.fork().runs()).put("cost", s.fork().cost()).put("on", s.fork().on())
+                        .put("behind", s.fork().behind()).build())
                 .build()
                 .toJson();
     }
@@ -83,6 +84,7 @@ public final class SessionCodec {
                         (int) m.get("turn").asLong(0)), ConversationCodec.assets(v.get("assets")),
                 DataCodec.data(v.get("data")), new Forking(v.get("fork").get("state").asString(),
                 v.get("fork").get("detail").asString(), (int) v.get("fork").get("runs").asLong(0),
-                v.get("fork").get("cost").asDouble(0), v.get("fork").get("on").asBool(true)));
+                v.get("fork").get("cost").asDouble(0), v.get("fork").get("on").asBool(true),
+                (int) v.get("fork").get("behind").asLong(0)));
     }
 }

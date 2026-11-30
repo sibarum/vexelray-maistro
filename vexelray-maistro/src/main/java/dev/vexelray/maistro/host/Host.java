@@ -221,6 +221,9 @@ public final class Host implements AutoCloseable {
     }
 
     public void say(Down.Say say) {
+        if (say.strand().equals(MAIN)) {
+            fork.turnStarted();
+        }
         lane(say.strand()).send(say);
     }
 

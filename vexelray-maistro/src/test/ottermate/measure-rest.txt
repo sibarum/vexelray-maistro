@@ -1,0 +1,68 @@
+# Against a logged-in Claude Code, with --keep-going and the default pacing (three minutes' rest, at most four
+# turns): the same six turns as measure-each.txt, sent as each ends. A fork runs at once after the fourth, and
+# one after the last two once the conversation has rested three minutes: whether the prompt cache still held
+# by then is in that fork's cacheRead in forks.jsonl.
+await composer
+await status.host running
+click composer
+type We are planning a small command-line tool that renames photos by the date they were taken. Without using any tools, decide in two sentences which language to write it in and which library reads the date.
+key ENTER
+await data.fork 1 turn not in the lists yet
+await data.fork 1 turn not in the lists yet
+await data.fork 1 turn not in the lists yet
+settle
+click composer
+type Good. Without using any tools, decide in one sentence what to do when two photos were taken in the same second, and name one task that is left.
+key ENTER
+await data.fork 2 turns not in the lists yet
+await data.fork 2 turns not in the lists yet
+await data.fork 2 turns not in the lists yet
+settle
+click composer
+type Without using any tools, decide in one sentence how the tool should report a photo with no date in it.
+key ENTER
+await data.fork 3 turns not in the lists yet
+await data.fork 3 turns not in the lists yet
+await data.fork 3 turns not in the lists yet
+settle
+click composer
+type Without using any tools, state in one sentence a requirement about which operating systems it must run on.
+key ENTER
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+await context.forks in 1
+settle
+click composer
+type Without using any tools, decide in one sentence whether it renames the photos in place or copies them, and say why.
+key ENTER
+await data.fork 1 turn not in the lists yet
+await data.fork 1 turn not in the lists yet
+await data.fork 1 turn not in the lists yet
+settle
+click composer
+type Without using any tools, say in one sentence which question we have not settled yet.
+key ENTER
+await data.fork 2 turns not in the lists yet
+await data.fork 2 turns not in the lists yet
+await data.fork 2 turns not in the lists yet
+settle
+shot target/measure-rest-behind.png
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+await context.forks in 2
+settle
+shot target/measure-rest.png

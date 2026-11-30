@@ -377,13 +377,18 @@ through `change_data` (the rows show "added by the agent"), then adds an asset, 
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
 
 The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `--host=local` and a home of its own.
-`fork.txt` adds a task and sends a message; after the turn the fork (the stand-in told it is a "background copy") is
+A fork waits for the conversation to rest, three minutes by default, so `fork.txt`, `fork-switch.txt`,
+`measure.txt` and `measure-each.txt` run with `-Dmaistro.fork.rest=0s` in `-Dapp.jvmArgs`, a fork after every turn. `fork.txt` adds a task and sends a message; after the turn the fork (the stand-in told it is a "background copy") is
 refused Bash and notes a decision with `change_data`, which the lists show "added by the fork", and SESSION reads
 "lists kept: $0.0123 in 1"; `forks.jsonl` has the run. `measure.txt` measures the real cost: against a signed-in
 Claude Code, with `--keep-going` and `-Dmaistro.fork=same` or `lean` in `-Dapp.jvmArgs`, three short turns, each
 followed by a fork; compare the two runs' `forks.jsonl`. `fork-switch.txt`, the same way, turns the switch off and
 sends a message (no fork runs: SESSION still reads "-"), presses Update now (the fork's decision comes up, "$0.0123
 in 1"), then stops the host and resumes: the switch comes back off, and the next turn gets no fork.
+`fork-rest.txt`, with `-Dmaistro.fork.rest=5s` instead, sends two messages one after the other: the lists say "1 turn",
+then "2 turns not in the lists yet", and five seconds after the second turn one fork runs for both. `measure-each.txt`
+(with `-Dmaistro.fork.rest=0s`) and `measure-rest.txt` (with the default pacing) play the same six short turns against
+a signed-in Claude Code, with `--keep-going`; compare their `forks.jsonl` and `data.jsonl`.
 
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then

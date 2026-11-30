@@ -174,7 +174,8 @@ person: the fork never undoes what the person just did. It is the same rule `exp
 
 ### The fork that keeps it current
 
-After a turn of the main strand ends, the host runs a throwaway copy of the conversation:
+Once the conversation rests after a turn of the main strand (*When it runs*, below), the host runs a throwaway copy
+of the conversation:
 
 ```
 claude -p --resume <session> --fork-session --no-session-persistence <the main strand's own options and tools>
@@ -201,8 +202,24 @@ claude -p --resume <session> --fork-session --no-session-persistence <the main s
 - **One at a time.** A turn that ends while a fork runs is not given a fork of its own: one more runs when the current
   one finishes, from the conversation as it is then. A fork that fails is logged and shown as a chip on the data, and
   touches nothing it had not already changed. One that runs five minutes is ended.
-- **It can be turned off** per conversation, and run on demand. A switch at the top of the lists ("keep current
-  after each turn") is the conversation's, saved with it (`keepLists` in `conversation.json`, format 4; an older file
+- **When it runs** (`host/Pacing`): once the conversation rests, not after every turn. When a turn of the main strand
+  ends, a fork waits three minutes; a message to the main strand meanwhile cancels the wait, and the next turn's end
+  starts it again, so a quick exchange gets one fork at its end, which reads every turn since the last. After four
+  turns without one, one runs at once, so the lists are never far behind. Three minutes is inside the five minutes the
+  prompt cache lasts from its last use. While turns wait, the lists say how many ("2 turns not in the lists yet, until
+  the conversation rests"). Stopping the host drops the wait: the turns behind are caught up by Update now, or by the
+  next turn's fork, since a host started again does not know how many there were. `-Dmaistro.fork.rest` (`90s`,
+  `3m`, `0s` for after every turn) and `-Dmaistro.fork.every` change the two numbers. Measured on 2026-11-30 (Claude Code 2.1.330, Opus 5.5,
+  `measure-each.txt` and `measure-rest.txt`, the same six short turns sent one after another): after every turn, six
+  forks cost $0.637 together ($0.095 to $0.110 each) and made ten changes; at rest, two forks (one forced after the
+  fourth turn, one three minutes after the sixth) cost $0.232 and made eight, about a third of the cost. The fork that
+  ran three minutes after its turn read 178,852 tokens from the cache and wrote 8,415, as one run at once does, and
+  cost $0.112: the cache held. Nothing was missed. The lists ended the same: the same objective, five decisions, the
+  requirement and the open question about time zones, worded a little differently. The ten changes were more because
+  the forks after each turn added an open question (photos with no date) and then ticked it when the next turn
+  decided it; at rest, the fork saw the decision and noted only that.
+- **It can be turned off** per conversation, and run on demand. A switch at the top of the lists ("keep the lists
+  current") is the conversation's, saved with it (`keepLists` in `conversation.json`, format 4; an older file
   reads as on). Turned off, no fork runs after a turn, none waiting runs, and one running is ended: what it changed
   stays, the chip says it stopped, and it is counted as a run that cost nothing, because Claude Code says what a run
   cost only in its result. **Update now** runs one fork of the main strand as it last ended, switch on or off (one more
@@ -437,9 +454,10 @@ runs, opens it again and looks: the same turn, finished.
 - **Per conversation, or per main?** Per conversation now. When a main has a tree of tasks, the tasks could live in
   main's host or each in its own; the icon count says main's.
 - **The fork's model and frequency.** Measured: on the same model, the same prompt costs about half what a different
-  one does, and a fork costs about as much as a short turn. Still open: whether to run it after every turn or only
-  when the conversation comes to rest (the person away, or after several turns), and whether a cheaper model, which
-  loses the cache, is cheaper still for a long conversation.
+  one does, and a fork costs about as much as a short turn. Run at rest (*When it runs*), six quick turns cost a
+  third of what a fork after each did, and the lists ended the same. Still open: whether a cheaper model, which
+  loses the cache, is cheaper still for a long conversation, and whether three minutes' rest suits a person who
+  answers slowly, where most turns still get a fork of their own.
 - **Two clients and one ask.** The first answer wins and the other client sees it settled; whether a second
   window should even be offered the buttons is open.
 - **The local socket's safety.** A Unix-domain socket under the person's profile is reachable only by their own

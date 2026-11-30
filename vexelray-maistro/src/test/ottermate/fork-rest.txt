@@ -1,0 +1,25 @@
+await composer
+await status.host running
+settle
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+click composer
+type which toolchain?
+key ENTER
+await status.agent idle
+await data.fork 1 turn not in the lists yet
+click composer
+type and for the tests?
+key ENTER
+await status.agent idle
+await data.fork 2 turns not in the lists yet
+await context.forks -
+settle
+shot target/fork-rest-behind.png
+await data.4.1.text Build with the release toolchain
+await context.forks $0.0123 in 1
+settle
+shot target/fork-rest-caught-up.png

@@ -72,7 +72,7 @@ class WireTest {
         roundTrips(Wire.ASSET_REMOVED, new Up.AssetRemoved(23, "", "C:/work/lib"));
         roundTrips(Wire.ASSET_NOTED, new Up.AssetNoted(24, "", "https://example.com", "docs"));
         roundTrips(Wire.DATA_CHANGED, new Up.DataChanged(25, "", "tick_item", "i3", "", "", true, -1, "agent", 2L, 9L));
-        roundTrips(Wire.FORK_STATE, new Up.ForkState(26, "", "done", "2 changes", 3, 0.0421));
+        roundTrips(Wire.FORK_STATE, new Up.ForkState(26, "", "done", "2 changes", 3, 0.0421, 2));
         roundTrips(Wire.FORK_SWITCHED, new Up.ForkSwitched(27, "", false));
         roundTrips(Wire.SET_FORKING, new Down.SetForking(false));
         roundTrips(Wire.RUN_FORK, new Down.RunFork());

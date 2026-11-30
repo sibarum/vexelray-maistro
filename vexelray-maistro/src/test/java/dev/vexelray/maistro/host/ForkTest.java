@@ -124,6 +124,43 @@ class ForkTest {
         };
     }
 
+    /** Stands in for the timer: what waits for the conversation to rest runs when the test says it rested. */
+    private static final class Hand implements Pacing.Later {
+
+        final List<Runnable> waiting = new ArrayList<>();
+        final List<java.time.Duration> asked = new ArrayList<>();
+
+        @Override
+        public synchronized Runnable after(java.time.Duration delay, Runnable task) {
+            asked.add(delay);
+            waiting.add(task);
+            return () -> {
+                synchronized (this) {
+                    waiting.remove(task);
+                }
+            };
+        }
+
+        void rest() {
+            List<Runnable> now;
+            synchronized (this) {
+                now = new ArrayList<>(waiting);
+                waiting.clear();
+            }
+            now.forEach(Runnable::run);
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private Fork paced(Pacing pacing, Hand hand) {
+        Fork f = new Fork(host, host.desk(), "test", Fork.Setup.SAME, playing(() -> { }), pacing, hand);
+        f.keepIn(ForkLog.in(home));
+        return f;
+    }
+
     private Fork fork(Fork.Setup setup, AgentProcess.Launcher launcher) {
         Fork f = new Fork(host, host.desk(), "test", setup, launcher);
         f.keepIn(ForkLog.in(home));
@@ -286,6 +323,87 @@ class ForkTest {
         host.updateListsNow();
         // The build runs its tests with -Dmaistro.fork=off, which the host's own fork reads: the override wins.
         assertEquals(Fork.OFF_HERE, of(Up.Status.class).getLast().text());
+    }
+
+    @Test
+    void aForkWaitsForTheConversationToRestAndCoversEveryTurnSince() {
+        Hand hand = new Hand();
+        try (Fork f = paced(Pacing.AT_REST, hand)) {
+            f.after("s1");
+            runQueued();
+            assertTrue(commands.isEmpty(), "none straight after the turn");
+            assertEquals(List.of(java.time.Duration.ofMinutes(3)), hand.asked);
+            assertEquals(1, of(Up.ForkState.class).getLast().behind(), "the lists are a turn behind");
+
+            f.turnStarted();
+            assertTrue(hand.waiting.isEmpty(), "a new message: the conversation is not resting");
+            f.after("s2");
+            assertEquals(2, of(Up.ForkState.class).getLast().behind());
+            hand.rest();
+            runQueued();
+        }
+        assertEquals(1, commands.size(), "one fork for both turns");
+        assertTrue(commands.getFirst().contains("s2"), "of the conversation as it is at rest");
+        Up.ForkState last = of(Up.ForkState.class).getLast();
+        assertEquals(Forking.DONE, last.state());
+        assertEquals(0, last.behind());
+    }
+
+    @Test
+    void tooManyTurnsWithoutOneRunOneAtOnce() {
+        Hand hand = new Hand();
+        try (Fork f = paced(new Pacing(java.time.Duration.ofMinutes(3), 2), hand)) {
+            f.after("s1");
+            f.turnStarted();
+            f.after("s2");
+            runQueued();
+            assertTrue(hand.waiting.isEmpty(), "nothing left waiting to rest");
+        }
+        assertEquals(1, commands.size());
+        assertTrue(commands.getFirst().contains("s2"));
+    }
+
+    @Test
+    void turningItOffOrClosingDropsTheOneWaiting() {
+        Hand hand = new Hand();
+        try (Fork f = paced(Pacing.AT_REST, hand)) {
+            f.after("s1");
+            f.switchTo(false);
+            assertTrue(hand.waiting.isEmpty());
+            assertEquals(0, of(Up.ForkState.class).getLast().behind(), "off, nothing is behind");
+            f.switchTo(true);
+            f.after("s2");
+        }
+        assertTrue(hand.waiting.isEmpty(), "closing drops it: the turns behind are said, and caught up by Update now");
+        hand.rest();
+        runQueued();
+        assertTrue(commands.isEmpty());
+    }
+
+    @Test
+    void updateNowDoesNotWaitForRest() {
+        Hand hand = new Hand();
+        try (Fork f = paced(Pacing.AT_REST, hand)) {
+            f.after("s1");
+            assertEquals("", f.now("s1"));
+            assertTrue(hand.waiting.isEmpty());
+            runQueued();
+        }
+        assertEquals(1, commands.size());
+    }
+
+    @Test
+    void aPacingIsReadFromWhatTheBuildWasStartedWith() {
+        java.time.Duration three = java.time.Duration.ofMinutes(3);
+        assertEquals(java.time.Duration.ofSeconds(90), Pacing.length("90s", three));
+        assertEquals(java.time.Duration.ofMinutes(2), Pacing.length("2m", three));
+        assertEquals(java.time.Duration.ofMillis(500), Pacing.length("500ms", three));
+        assertEquals(java.time.Duration.ofMinutes(4), Pacing.length("PT4M", three));
+        assertEquals(three, Pacing.length("soon", three));
+        assertEquals(three, Pacing.length("", three));
+        assertTrue(new Pacing(java.time.Duration.ZERO, 4).now(1), "no rest: after every turn");
+        assertFalse(Pacing.AT_REST.now(3));
+        assertTrue(Pacing.AT_REST.now(4));
     }
 
     @Test

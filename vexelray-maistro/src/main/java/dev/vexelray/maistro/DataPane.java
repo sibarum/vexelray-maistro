@@ -67,11 +67,11 @@ final class DataPane {
         gui.landmark(Landmarks.DATA_FORK, chip);
         // A toggle that shows what the host last said, not one that flips itself: a press asks for the other state,
         // and the switch moves when the host says it did, as the items' ticks do.
-        keep = new IconButton(gui, Icon.CHECK, "Keep the lists current after each turn").size(Type.TARGET, Type.ICON)
+        keep = new IconButton(gui, Icon.CHECK, "Keep the lists current").size(Type.TARGET, Type.ICON)
                 .toggle(true).on(true);
         Presses.on(gui, keep, () -> switchTo.accept(!keep.on()));
         gui.landmark(Landmarks.DATA_FORK_SWITCH, keep.node());
-        Node keepWords = gui.text("keep current after each turn").font(Type.UI).textSize(Type.LABEL)
+        Node keepWords = gui.text("keep the lists current").font(Type.UI).textSize(Type.LABEL)
                 .textColor(gui.theme().color(Role.DIM)).wordWrap(true).width(Length.grow(1f));
         Button now = new Button(gui, "Update now").kind(Button.Kind.GHOST);
         Presses.on(gui, now, () -> updateNow.run());
@@ -119,7 +119,7 @@ final class DataPane {
             return;
         }
         forkShown = fork;
-        keep.on(fork.on()).tip(fork.on() ? "On: the lists are brought in line after each turn. Press to stop."
+        keep.on(fork.on()).tip(fork.on() ? "On: the lists are brought in line once the conversation rests. Press to stop."
                 : "Off: the lists change only when you or the agent change them. Press to keep them current.");
         if (fork.running()) {
             chip.text("keeping the lists current…").visible(true);
@@ -127,6 +127,9 @@ final class DataPane {
             chip.text("the lists could not be kept current: " + fork.detail()).visible(true);
         } else if (fork.stopped()) {
             chip.text("stopped: what it changed before then stays").visible(true);
+        } else if (fork.on() && fork.behind() > 0) {
+            chip.text((fork.behind() == 1 ? "1 turn" : fork.behind() + " turns")
+                    + " not in the lists yet, until the conversation rests").visible(true);
         } else {
             chip.visible(false);
         }

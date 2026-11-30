@@ -230,11 +230,13 @@ public final class Up {
 
     /**
      * The fork that keeps the session's data current ({@code session.Forking}) is {@code state} now: running, done or
-     * failed, with what the last one came to, how many have run, and what they have cost together.
+     * failed, with what the last one came to, how many have run, and what they have cost together; and how many turns
+     * of the main strand have ended since one last began (docs/sessions.md, <i>When it runs</i>).
      */
-    @IntrabufMessage(name = "maistro.ForkState", id = 2127, compat = Compat.BACKWARD)
+    @IntrabufMessage(name = "maistro.ForkState", id = 2127, minor = 1, compat = Compat.BACKWARD)
     public record ForkState(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String state,
-                            @Field(nonNull = true) String detail, int runs, double cost) implements Event {
+                            @Field(nonNull = true) String detail, int runs, double cost,
+                            @Field(since = 1) int behind) implements Event {
     }
 
     /** The conversation's switch for the fork that keeps its lists current is {@code on} now ({@code session.Forking}). */

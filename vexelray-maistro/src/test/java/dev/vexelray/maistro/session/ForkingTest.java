@@ -43,7 +43,7 @@ class ForkingTest {
         assertTrue(st.fork().on(), "on until the person says otherwise");
         st = fold(st, Wire.FORK_SWITCHED, new Up.ForkSwitched(1, "", false));
         assertFalse(st.fork().on());
-        st = fold(st, Wire.FORK_STATE, new Up.ForkState(2, "", Forking.STOPPED, "stopped", 2, 0.03));
+        st = fold(st, Wire.FORK_STATE, new Up.ForkState(2, "", Forking.STOPPED, "stopped", 2, 0.03, 0));
         assertEquals(new Forking(Forking.STOPPED, "stopped", 2, 0.03, false), st.fork());
         assertTrue(st.fork().stopped());
     }
