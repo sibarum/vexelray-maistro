@@ -93,6 +93,8 @@ final class Landmarks {
     /** The context stream, and its session readouts. */
     static final String CONTEXT = "context";
     static final String CONTEXT_SESSION = "context.session";
+    /** The SESSION section's readout of what the main strand has cost: {@code await context.cost $0.0300}. */
+    static final String CONTEXT_COST = "context.cost";
     /** The SESSION section's readout of the forks that kept the lists current: what they cost, in how many runs. */
     static final String CONTEXT_FORKS = "context.forks";
     /** The focused node's label, empty when nothing is focused: {@code await context.focus KV cache}. */

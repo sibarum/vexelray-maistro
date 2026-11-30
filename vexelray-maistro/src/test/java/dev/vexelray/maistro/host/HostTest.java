@@ -166,6 +166,27 @@ class HostTest {
         assertTrue(of(Up.HumanSaid.class).getLast().held());
     }
 
+    /** A turn ended as the CLI ends one: {@code total} is what its process has spent since it started. */
+    private void ended(double total) {
+        host.lane(Host.MAIN).onResult(new AgentEvent.Result(true, "success", "", "s-1", total, 0, 0, 1,
+                new AgentEvent.Usage(0, 0, 0, 0), "", Json.parse("{}")));
+    }
+
+    @Test
+    void aTurnCostsWhatItsProcesssTotalGrewByAndANewProcessCountsFromNothing() {
+        ended(0.1073);
+        ended(0.1659);
+        host.account(false);
+        host.say(say(Host.MAIN, "again"));
+        runQueued();                              // another process is looked for: what it says counts from nothing
+        ended(0.0500);
+        List<Double> costs = of(Up.TurnEnded.class).stream().map(Up.TurnEnded::costUsd).toList();
+        assertEquals(3, costs.size());
+        assertEquals(0.1073, costs.get(0), 1e-9);
+        assertEquals(0.0586, costs.get(1), 1e-9);
+        assertEquals(0.0500, costs.get(2), 1e-9);
+    }
+
     @Test
     void signingInAgainSendsTheKeptMessage() {
         host.account(false);

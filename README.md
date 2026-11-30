@@ -438,6 +438,11 @@ then "2 turns not in the lists yet", and five seconds after the second turn one 
 (with `-Dmaistro.fork.rest=0s`) and `measure-rest.txt` (with the default pacing) play the same six short turns against
 a signed-in Claude Code, with `--keep-going`; compare their `forks.jsonl` and `data.jsonl`.
 
+What a turn costs is checked with `fake-claude-cost.cmd`, `--host=local` and a home of its own. Claude Code's
+`total_cost_usd` is what its process has spent since it started, not what the turn did; the stand-in ends a first
+message at $0.01 and a second, "again", at $0.03. `cost.txt` sends both, and SESSION's `cost` reads $0.0100, then
+$0.0300, not the $0.0400 the two totals add up to.
+
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then
 answers a Bash ask with "Allow working in src/main", which lists that folder as yours. The next message starts the

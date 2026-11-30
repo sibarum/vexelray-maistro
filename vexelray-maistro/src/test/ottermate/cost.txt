@@ -1,0 +1,15 @@
+await composer
+await status.host running
+settle
+click composer
+type first
+key ENTER
+await status.agent idle
+await context.cost $0.0100
+click composer
+type again
+key ENTER
+await context.cost $0.0300
+await status.agent idle
+settle
+shot target/cost.png

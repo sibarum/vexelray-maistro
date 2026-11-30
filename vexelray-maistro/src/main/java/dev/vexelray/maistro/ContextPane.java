@@ -98,6 +98,7 @@ final class ContextPane {
         folder = value();
         turns = value();
         cost = value();
+        gui.landmark(Landmarks.CONTEXT_COST, cost);
         tokens = value();
         forks = value();
         gui.landmark(Landmarks.CONTEXT_FORKS, forks);

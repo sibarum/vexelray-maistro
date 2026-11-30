@@ -87,6 +87,12 @@ public final class Lane implements AgentListener {
     private String lastSessionId = "";
     /** Which of this lane's processes is current; events from an older one are dropped. */
     private int generation;
+    /**
+     * What the running process has said it spent so far. Claude Code's {@code total_cost_usd} counts from the
+     * process's start, not from the turn's, and a process started with {@code --resume} counts from nothing again; a
+     * turn costs what that total grew by. Guarded by this.
+     */
+    private double spent;
 
     Lane(Host host, String id) {
         this.host = host;
@@ -264,6 +270,7 @@ public final class Lane implements AgentListener {
                 return null;
             }
             stale = false;
+            spent = 0;
             g = generation;
             resume = lastSessionId;
         }
@@ -560,14 +567,17 @@ public final class Lane implements AgentListener {
         asks.clear();
         boolean signedOut;
         boolean waiting;
+        double cost;
         synchronized (this) {
+            cost = Math.max(0, e.costUsd() - spent);
+            spent = Math.max(spent, e.costUsd());
             signedOut = lostSignIn;
             lostSignIn = false;
             unanswered.pollFirst();
             waiting = !held.isEmpty();
         }
         String why = e.resultText().isEmpty() ? e.subtype() : e.resultText();
-        emit(Wire.TURN_ENDED, seq -> new Up.TurnEnded(seq, id, e.success(), why, e.costUsd(), e.numTurns(),
+        emit(Wire.TURN_ENDED, seq -> new Up.TurnEnded(seq, id, e.success(), why, cost, e.numTurns(),
                 e.usage().inputTokens(), e.usage().outputTokens(), waiting, signedOut));
         if (id.equals(Host.MAIN) && e.success()) {
             host.mainTurnEnded(e.sessionId());

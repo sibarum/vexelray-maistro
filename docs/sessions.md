@@ -196,8 +196,8 @@ claude -p --resume <session> --fork-session --no-session-persistence <the main s
   5.5, a three-turn conversation, each fork a few calls of `data` and `change_data`): started as the strand is, a fork
   read 130,000 to 176,000 tokens from the cache, wrote about 7,000 to it, and cost $0.086 to $0.104; started lean
   (`--tools ""` and only `maistro-session`) it read 30,000 to 55,000 from the cache but wrote about 20,000 and cost
-  $0.164 to $0.180, about 1.8 times as much. The main strand's own turns cost $0.011 to $0.135 each, so a fork after
-  every turn about doubles a short conversation's cost. Both setups made the same, sensible changes. Each fork's usage
+  $0.164 to $0.180, about 1.8 times as much. The main strand's own turns cost $0.011 to $0.135 each, the first the
+  dearest, $0.20 for the three, so forks after every turn ($0.29) more than double a short conversation's cost. Both setups made the same, sensible changes. Each fork's usage
   is in `forks.jsonl` in the session folder; `-Dmaistro.fork=lean` (or `off`) runs the other setup (or none).
 - **One at a time.** A turn that ends while a fork runs is not given a fork of its own: one more runs when the current
   one finishes, from the conversation as it is then. A fork that fails is logged and shown as a chip on the data, and
@@ -212,7 +212,9 @@ claude -p --resume <session> --fork-session --no-session-persistence <the main s
   `3m`, `0s` for after every turn) and `-Dmaistro.fork.every` change the two numbers. Measured on 2026-11-30 (Claude Code 2.1.330, Opus 5.5,
   `measure-each.txt` and `measure-rest.txt`, the same six short turns sent one after another): after every turn, six
   forks cost $0.637 together ($0.095 to $0.110 each) and made ten changes; at rest, two forks (one forced after the
-  fourth turn, one three minutes after the sixth) cost $0.232 and made eight, about a third of the cost. The fork that
+  fourth turn, one three minutes after the sixth) cost $0.232 and made eight, about a third of the cost. The six turns
+  themselves cost $0.25 and $0.23, so at rest the lists about double the conversation's cost, where after every turn
+  they more than tripled it. The fork that
   ran three minutes after its turn read 178,852 tokens from the cache and wrote 8,415, as one run at once does, and
   cost $0.112: the cache held. Nothing was missed. The lists ended the same: the same objective, five decisions, the
   requirement and the open question about time zones, worded a little differently. The ten changes were more because
