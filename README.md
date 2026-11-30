@@ -376,6 +376,13 @@ that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back f
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
 
+The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `--host=local` and a home of its own.
+`fork.txt` adds a task and sends a message; after the turn the fork (the stand-in told it is a "background copy") is
+refused Bash and notes a decision with `change_data`, which the lists show "added by the fork", and SESSION reads
+"lists kept: $0.0123 in 1"; `forks.jsonl` has the run. `measure.txt` measures the real cost: against a signed-in
+Claude Code, with `--keep-going` and `-Dmaistro.fork=same` or `lean` in `-Dapp.jvmArgs`, three short turns, each
+followed by a fork; compare the two runs' `forks.jsonl`.
+
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then
 answers a Bash ask with "Allow working in src/main", which lists that folder as yours. The next message starts the

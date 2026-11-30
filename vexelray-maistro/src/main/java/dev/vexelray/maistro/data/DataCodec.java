@@ -1,7 +1,7 @@
 package dev.vexelray.maistro.data;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.JsonValue;
-import dev.vexelray.maistro.assets.Asset;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +41,7 @@ public final class DataCodec {
     public static Optional<Change> change(JsonValue v) {
         return Change.Op.named(v.get("op").asString()).map(op -> new Change(op, v.get("id").asString(),
                 v.get("heading").asString(), v.get("text").asString(), v.get("done").asBool(false),
-                (int) v.get("position").asLong(Change.END), Asset.By.named(v.get("by").asString()),
+                (int) v.get("position").asLong(Change.END), Author.named(v.get("by").asString()),
                 v.get("against").asLong(0), v.get("at").asLong(0)));
     }
 
@@ -82,11 +82,11 @@ public final class DataCodec {
             List<SessionData.Item> items = new ArrayList<>();
             for (JsonValue i : h.get("items").items()) {
                 items.add(new SessionData.Item(i.get("id").asString(), i.get("text").asString(),
-                        i.get("done").asBool(false), Asset.By.named(i.get("by").asString()),
-                        i.get("changed").asLong(0), Asset.By.named(i.get("changedBy").asString())));
+                        i.get("done").asBool(false), Author.named(i.get("by").asString()),
+                        i.get("changed").asLong(0), Author.named(i.get("changedBy").asString())));
             }
             headings.add(new SessionData.Heading(h.get("id").asString(), h.get("name").asString(), items,
-                    h.get("changed").asLong(0), Asset.By.named(h.get("changedBy").asString())));
+                    h.get("changed").asLong(0), Author.named(h.get("changedBy").asString())));
         }
         return new SessionData(headings, v.get("version").asLong(0));
     }

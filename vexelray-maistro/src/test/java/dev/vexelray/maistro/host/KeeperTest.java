@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
@@ -71,11 +72,11 @@ class KeeperTest {
     @Test
     void anAssetIsWorthASaveWithNothingSaidAndEachChangeIsWritten() throws Exception {
         Keeper k = keeper();
-        Asset lib = new Asset(Asset.Kind.FOLDER, "C:/lib", "", Asset.By.PERSON, 5L);
+        Asset lib = new Asset(Asset.Kind.FOLDER, "C:/lib", "", Author.PERSON, 5L);
         SessionState one = SessionState.startingAt(1).withAssets(a -> a.with(lib));
         k.offer(one);
         awaitSaves(1);
-        SessionState two = one.withAssets(a -> a.with(new Asset(Asset.Kind.URL, "https://x.dev", "", Asset.By.PERSON,
+        SessionState two = one.withAssets(a -> a.with(new Asset(Asset.Kind.URL, "https://x.dev", "", Author.PERSON,
                 6L)));
         k.offer(two);
         awaitSaves(2);

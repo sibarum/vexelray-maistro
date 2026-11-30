@@ -1,5 +1,7 @@
 package dev.vexelray.maistro.assets;
 
+import dev.vexelray.maistro.author.Author;
+
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -19,7 +21,7 @@ public interface AssetDesk {
      * List {@code given}, a path or a web address, as what it is found to be on disk. One already listed keeps who
      * added it and when, and takes {@code note} unless it is empty.
      */
-    CompletableFuture<Change> add(String given, String note, Asset.By by);
+    CompletableFuture<Change> add(String given, String note, Author by);
 
     /** Take out the asset at {@code address}, as listed or as another spelling of the same path. */
     CompletableFuture<Change> remove(String address);

@@ -1,5 +1,7 @@
 package dev.vexelray.maistro.assets;
 
+import dev.vexelray.maistro.author.Author;
+
 /**
  * One thing a session works on (docs/sessions.md, <i>Assets</i>): a folder, a file or a web address, with a note
  * saying what it is for and who added it. A folder does real work, since it is where the agent may change things;
@@ -12,7 +14,7 @@ package dev.vexelray.maistro.assets;
  * @param by      who added it
  * @param added   when, epoch milliseconds
  */
-public record Asset(Kind kind, String address, String note, By by, long added) {
+public record Asset(Kind kind, String address, String note, Author by, long added) {
 
     /** The longest note kept; a longer one is cut there. */
     public static final int NOTE_MAX = 200;
@@ -22,7 +24,7 @@ public record Asset(Kind kind, String address, String note, By by, long added) {
             throw new IllegalArgumentException("an asset needs a kind and an address");
         }
         note = note(note);
-        by = by == null ? By.PERSON : by;
+        by = by == null ? Author.PERSON : by;
     }
 
     /** {@code text} as a note: one line, trimmed, at most {@link #NOTE_MAX} characters. */
@@ -83,37 +85,4 @@ public record Asset(Kind kind, String address, String note, By by, long added) {
         }
     }
 
-    /** Who added an asset. */
-    public enum By {
-        PERSON("you", "person"),
-        AGENT("the agent", "agent");
-
-        private final String says;
-        private final String label;
-
-        By(String says, String label) {
-            this.says = says;
-            this.label = label;
-        }
-
-        /** As the agent is told it. */
-        public String says() {
-            return says;
-        }
-
-        /** Its name on the wire and on disk. */
-        public String label() {
-            return label;
-        }
-
-        /** Who {@code label} names; the person for one this build does not know. */
-        public static By named(String label) {
-            for (By b : values()) {
-                if (b.label.equals(label)) {
-                    return b;
-                }
-            }
-            return PERSON;
-        }
-    }
 }

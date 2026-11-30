@@ -22,8 +22,10 @@ import java.util.function.UnaryOperator;
  * @param assets  what the session works on (docs/sessions.md, <i>Assets</i>)
  * @param data    its lists: objectives, tasks and the rest (docs/sessions.md, <i>Session data</i>). Kept in a log of
  *                its own, not in the saved conversation
+ * @param fork    the fork that keeps the data current: running or not, and what it has cost
  */
-public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets, SessionData data) {
+public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets, SessionData data,
+                           Forking fork) {
 
     /** The main strand's id. */
     public static final String MAIN = "main";
@@ -32,6 +34,12 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         strands = List.copyOf(strands);
         assets = assets == null ? Assets.NONE : assets;
         data = data == null ? SessionData.START : data;
+        fork = fork == null ? Forking.NONE : fork;
+    }
+
+    /** A session whose fork has not run. */
+    public SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets, SessionData data) {
+        this(meta, strands, map, assets, data, Forking.NONE);
     }
 
     /** A session whose data is as it starts. */
@@ -160,14 +168,14 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         for (Strand s : strands) {
             next.add(s.id().equals(id) ? change.apply(s) : s);
         }
-        return new SessionState(meta, next, map, assets, data);
+        return new SessionState(meta, next, map, assets, data, fork);
     }
 
     /** Add a branch. */
     public SessionState withBranch(Strand branch) {
         List<Strand> next = new ArrayList<>(strands);
         next.add(branch);
-        return new SessionState(meta, next, map, assets, data);
+        return new SessionState(meta, next, map, assets, data, fork);
     }
 
     /** Take branch {@code id} away, its staged map with it. Never the main strand. */
@@ -177,22 +185,26 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         }
         List<Strand> next = new ArrayList<>(strands);
         next.removeIf(s -> s.id().equals(id));
-        return new SessionState(meta, next, map, assets, data);
+        return new SessionState(meta, next, map, assets, data, fork);
     }
 
     public SessionState withMap(UnaryOperator<MapState> change) {
-        return new SessionState(meta, strands, change.apply(map), assets, data);
+        return new SessionState(meta, strands, change.apply(map), assets, data, fork);
     }
 
     public SessionState withAssets(UnaryOperator<Assets> change) {
-        return new SessionState(meta, strands, map, change.apply(assets), data);
+        return new SessionState(meta, strands, map, change.apply(assets), data, fork);
     }
 
     public SessionState withData(UnaryOperator<SessionData> change) {
-        return new SessionState(meta, strands, map, assets, change.apply(data));
+        return new SessionState(meta, strands, map, assets, change.apply(data), fork);
+    }
+
+    public SessionState withFork(UnaryOperator<Forking> change) {
+        return new SessionState(meta, strands, map, assets, data, change.apply(fork));
     }
 
     public SessionState withMeta(UnaryOperator<Meta> change) {
-        return new SessionState(change.apply(meta), strands, map, assets, data);
+        return new SessionState(change.apply(meta), strands, map, assets, data, fork);
     }
 }

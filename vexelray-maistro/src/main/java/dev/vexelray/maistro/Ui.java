@@ -100,6 +100,7 @@ final class Ui {
         context.show(doc.mind().graph());
         context.show(doc.session().assets());
         context.data().show(doc.session().data());
+        context.show(doc.session().fork());
         map.show(doc.mind(), doc.shown());
         status.text(Landmarks.STATUS_AGENT, "agent: " + doc.activity());
         status.text(Landmarks.STATUS_MESSAGE, doc.status());

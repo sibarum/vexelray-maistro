@@ -1,15 +1,14 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.AgentListener;
 import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.ClaudeCli;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
-import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.data.SessionData;
-import dev.vexelray.maistro.map.MapProtocol;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
 import dev.vexelray.maistro.wire.Wire;
@@ -316,17 +315,7 @@ public final class Lane implements AgentListener {
             return null;
         }
         Path exe = found.location().orElseThrow().executable();
-        Assets assets = host.assets();
-        String prompt = Host.CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS
-                + (assets.isEmpty() ? "" : "\n\n" + assets.prompt());
-        AgentSession.Options options = AgentSession.Options.of(exe)
-                .withAppendSystemPrompt(prompt)
-                .withAddedFolders(assets.folders())
-                .withPermissionPrompts()
-                .withModel(blankToNull(launch.model()))
-                .withPermissionMode(blankToNull(launch.permissionMode()))
-                .withWorkingDirectory(launch.cwd().isBlank() ? null : Path.of(launch.cwd()))
-                .withResume(blankToNull(resume));
+        AgentSession.Options options = host.agentOptions(exe).withResume(Host.blankToNull(resume));
         try {
             options = options.withMcpServer(host.toolset().config(), host.toolset().allowed());
         } catch (IOException e) {
@@ -518,7 +507,7 @@ public final class Lane implements AgentListener {
         // A folder the person let the agent work in is one of the session's assets from now on (docs/sessions.md,
         // Assets), whatever the offer's scope: so it is shown, saved, and given to every strand's next process.
         for (String dir : offer.directories()) {
-            host.addAsset(dir, "", Asset.By.PERSON);
+            host.addAsset(dir, "", Author.PERSON);
         }
     }
 
@@ -575,6 +564,9 @@ public final class Lane implements AgentListener {
         String why = e.resultText().isEmpty() ? e.subtype() : e.resultText();
         emit(Wire.TURN_ENDED, seq -> new Up.TurnEnded(seq, id, e.success(), why, e.costUsd(), e.numTurns(),
                 e.usage().inputTokens(), e.usage().outputTokens(), waiting, signedOut));
+        if (id.equals(Host.MAIN) && e.success()) {
+            host.mainTurnEnded(e.sessionId());
+        }
     }
 
     @Override
@@ -595,10 +587,6 @@ public final class Lane implements AgentListener {
 
     private void failed(String message) {
         emit(Wire.FAILED, seq -> new Up.Failed(seq, id, message));
-    }
-
-    private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s;
     }
 
     /**

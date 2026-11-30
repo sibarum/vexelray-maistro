@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.wire;
 
+import dev.vexelray.maistro.author.Author;
 import sibarum.intrabuf.Compat;
 import sibarum.intrabuf.annotation.Field;
 import sibarum.intrabuf.annotation.IntrabufMessage;
@@ -196,7 +197,7 @@ public final class Up {
 
     /**
      * An asset was added, or one at the same address changed: listed as {@code kind} ({@code Asset.Kind}'s label) at
-     * {@code address}, saying {@code note}, added by {@code by} ({@code Asset.By}'s label) at {@code added}.
+     * {@code address}, saying {@code note}, added by {@code by} ({@code Author}'s label) at {@code added}.
      */
     @IntrabufMessage(name = "maistro.AssetAdded", id = 2123, compat = Compat.BACKWARD)
     public record AssetAdded(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String kind,
@@ -225,5 +226,14 @@ public final class Up {
                               @Field(nonNull = true) String id, @Field(nonNull = true) String heading,
                               @Field(nonNull = true) String text, boolean done, int position,
                               @Field(nonNull = true) String by, long against, long at) implements Event {
+    }
+
+    /**
+     * The fork that keeps the session's data current ({@code session.Forking}) is {@code state} now: running, done or
+     * failed, with what the last one came to, how many have run, and what they have cost together.
+     */
+    @IntrabufMessage(name = "maistro.ForkState", id = 2127, compat = Compat.BACKWARD)
+    public record ForkState(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String state,
+                            @Field(nonNull = true) String detail, int runs, double cost) implements Event {
     }
 }

@@ -1,6 +1,6 @@
 package dev.vexelray.maistro.data;
 
-import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.author.Author;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +46,7 @@ public record SessionData(List<Heading> headings, long version) {
     }
 
     private static Heading start(String id, String name) {
-        return new Heading(id, name, List.of(), 0, Asset.By.PERSON);
+        return new Heading(id, name, List.of(), 0, Author.PERSON);
     }
 
     /**
@@ -55,7 +55,7 @@ public record SessionData(List<Heading> headings, long version) {
      * @param changed   the version that last renamed or moved it (0 for one of {@link #START}'s, untouched)
      * @param changedBy who did
      */
-    public record Heading(String id, String name, List<Item> items, long changed, Asset.By changedBy) {
+    public record Heading(String id, String name, List<Item> items, long changed, Author changedBy) {
 
         public Heading {
             items = List.copyOf(items);
@@ -65,7 +65,7 @@ public record SessionData(List<Heading> headings, long version) {
             return new Heading(id, name, next, changed, changedBy);
         }
 
-        Heading touched(String newName, long version, Asset.By by) {
+        Heading touched(String newName, long version, Author by) {
             return new Heading(id, newName, items, version, by);
         }
     }
@@ -77,9 +77,9 @@ public record SessionData(List<Heading> headings, long version) {
      * @param changed   the version that last changed it
      * @param changedBy who did
      */
-    public record Item(String id, String text, boolean done, Asset.By by, long changed, Asset.By changedBy) {
+    public record Item(String id, String text, boolean done, Author by, long changed, Author changedBy) {
 
-        Item touched(String newText, boolean newDone, long version, Asset.By who) {
+        Item touched(String newText, boolean newDone, long version, Author who) {
             return new Item(id, newText, newDone, by, version, who);
         }
     }
@@ -149,7 +149,7 @@ public record SessionData(List<Heading> headings, long version) {
             }
             for (Item i : h.items()) {
                 sb.append("\n- [").append(i.done() ? 'x' : ' ').append("] ").append(i.text()).append(" (")
-                        .append(i.id()).append(i.by() == Asset.By.AGENT ? ", added by you" : "").append(")");
+                        .append(i.id()).append(i.by() == Author.AGENT ? ", added by you" : "").append(")");
             }
         }
         return sb.toString();
@@ -331,8 +331,8 @@ public record SessionData(List<Heading> headings, long version) {
      * Why {@code c} may not change {@code what}, last changed at {@code changed} by {@code changedBy}: someone else
      * changed it after the version {@code c} was made against. Empty when it may; always for the person's own.
      */
-    private static String stale(Change c, String what, long changed, Asset.By changedBy) {
-        if (c.by() == Asset.By.PERSON || changed <= c.against() || changedBy == c.by()) {
+    private static String stale(Change c, String what, long changed, Author changedBy) {
+        if (c.by() == Author.PERSON || changed <= c.against() || changedBy == c.by()) {
             return "";
         }
         return "The " + changedBy.label() + " changed " + what + " at version " + changed + ", after version "

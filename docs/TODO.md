@@ -10,6 +10,12 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
+- [ ] Sessions, slice 7b ([sessions.md](sessions.md)): the fork turned off per session, kept with the conversation, and
+      run on demand from the window; then the Sessions milestone's retrospective.
+- [ ] When the fork runs: after every turn it about doubles a short conversation's cost (sessions.md, *What it
+      costs*). Try running it only at rest, or every few turns, and measure what is missed.
+- [ ] In the context pane's narrow column a list's items wrap to many lines beside their three icons: show the edit
+      and remove icons only for the item in focus, or put them on a row of their own.
 - [ ] Give a strand the session data again after Claude Code compacts its conversation, as after a `--resume`
       ([sessions.md](sessions.md), *How the main agent uses it*): the compaction is not seen yet.
 - [ ] Session data in the window: move an item or a heading by hand, and undo a change from the log (`data.jsonl`

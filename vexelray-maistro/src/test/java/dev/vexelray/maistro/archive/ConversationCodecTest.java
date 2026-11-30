@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.archive;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.chat.Transcript;
@@ -60,8 +61,8 @@ class ConversationCodecTest {
     void theAssetsComeBackAsTheyWentAndAnOlderFileHasNone() {
         Conversation s = sample();
         Assets assets = Assets.NONE
-                .with(new Asset(Asset.Kind.REPOSITORY, "C:/work/lib", "the shared library", Asset.By.PERSON, 5L))
-                .with(new Asset(Asset.Kind.URL, "https://x.dev", "", Asset.By.AGENT, 6L));
+                .with(new Asset(Asset.Kind.REPOSITORY, "C:/work/lib", "the shared library", Author.PERSON, 5L))
+                .with(new Asset(Asset.Kind.URL, "https://x.dev", "", Author.AGENT, 6L));
         Conversation c = new Conversation(s.id(), s.title(), s.started(), s.saved(), s.agent(), s.transcript(),
                 s.graph(), s.positions(), s.mindTurn(), List.of(), List.of(), assets);
         assertEquals(assets, ConversationCodec.decode(ConversationCodec.encode(c)).assets());

@@ -93,6 +93,8 @@ final class Landmarks {
     /** The context stream, and its session readouts. */
     static final String CONTEXT = "context";
     static final String CONTEXT_SESSION = "context.session";
+    /** The SESSION section's readout of the forks that kept the lists current: what they cost, in how many runs. */
+    static final String CONTEXT_FORKS = "context.forks";
     /** The focused node's label, empty when nothing is focused: {@code await context.focus KV cache}. */
     static final String CONTEXT_FOCUS = "context.focus";
 
@@ -124,6 +126,8 @@ final class Landmarks {
 
     /** The session data's lists in the context pane, each heading a section of its own. */
     static final String CONTEXT_DATA = "context.data";
+    /** What the fork keeping the lists current is doing, above them: shown while it runs, and when it failed. */
+    static final String DATA_FORK = "data.fork";
     /** The field a new heading's name is typed into: Enter adds it. */
     static final String DATA_HEADING_FIELD = "data.heading.field";
 

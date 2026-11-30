@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Keyed;
 import dev.vexelray.gui.core.Node;
@@ -9,9 +10,9 @@ import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.widget.IconButton;
 import dev.vexelray.gui.widget.TextField;
-import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.SessionData;
+import dev.vexelray.maistro.session.Forking;
 import sibarum.atchung.Subscription;
 
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ final class DataPane {
     private final Keyed<SessionData.Heading> sections;
     private final Map<String, HeadingView> headings = new HashMap<>();
     private final TextField headingField;
+    /** Says while the fork keeps the lists current, and why the last one could not; hidden otherwise. */
+    private final Node chip;
+    private Forking forkShown;
     private volatile Predicate<Change> send = c -> false;
     private SessionData shown;
     /** How many headings, and how many items under each, the landmarks were last set for: the rest are cleared. */
@@ -53,9 +57,12 @@ final class DataPane {
             }
         });
         gui.landmark(Landmarks.DATA_HEADING_FIELD, headingField.node());
+        chip = gui.text("").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM))
+                .wordWrap(true).width(Length.FILL).visible(false);
+        gui.landmark(Landmarks.DATA_FORK, chip);
         root = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH)
                 .padding(Type.TIGHT, Type.GUTTER)
-                .children(list, faint("Add a heading:"), headingField.node());
+                .children(chip, list, faint("Add a heading:"), headingField.node());
         gui.landmark(Landmarks.CONTEXT_DATA, root);
     }
 
@@ -76,6 +83,24 @@ final class DataPane {
         shown = data;
         sections.reconcile(data.headings(), (h, node) -> headings.get(h.id()).show(h));
         mark(data);
+    }
+
+    /**
+     * Say what the fork that keeps the lists current is doing: running, or why the last one failed. Nothing once one has
+     * ended well, since its changes show in the lists themselves.
+     */
+    synchronized void show(Forking fork) {
+        if (fork.equals(forkShown)) {
+            return;
+        }
+        forkShown = fork;
+        if (fork.running()) {
+            chip.text("keeping the lists current…").visible(true);
+        } else if (fork.failed()) {
+            chip.text("the lists could not be kept current: " + fork.detail()).visible(true);
+        } else {
+            chip.visible(false);
+        }
     }
 
     /** Point each landmark at the heading or item now in its place, and clear those past the end. */
@@ -287,7 +312,7 @@ final class DataPane {
             tick.on(i.done()).tip(i.done() ? "Done: press to mark it not done" : "Press to mark it done");
             text.text(i.text());
             edit.tip("Edit this item");
-            who.visible(i.by() == Asset.By.AGENT);
+            who.text(i.by() == Author.FORK ? "added by the fork" : "added by the agent").visible(i.by() != Author.PERSON);
             remove.tip("Take this item out");
         }
 

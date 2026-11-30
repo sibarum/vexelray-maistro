@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.assets;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.spi.FileNames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,13 +20,13 @@ class AssetsTest {
     Path work;
 
     private static Asset folder(String address) {
-        return new Asset(Asset.Kind.FOLDER, address, "", Asset.By.PERSON, 1L);
+        return new Asset(Asset.Kind.FOLDER, address, "", Author.PERSON, 1L);
     }
 
     @Test
     void eachAddressIsListedOnceInTheOrderAdded() {
         Assets a = Assets.NONE.with(folder("C:/lib")).with(new Asset(Asset.Kind.URL, "https://x.dev", "docs",
-                Asset.By.AGENT, 2L)).with(folder("C:/lib").withNote("again"));
+                Author.AGENT, 2L)).with(folder("C:/lib").withNote("again"));
         assertEquals(List.of("C:/lib", "https://x.dev"), a.entries().stream().map(Asset::address).toList());
         assertEquals("again", a.find("C:/lib").orElseThrow().note(), "the same address takes the new one's place");
         assertEquals(List.of("C:/lib"), a.folders(), "only folders are given as --add-dir");
@@ -44,7 +45,7 @@ class AssetsTest {
     @Test
     void theAgentIsToldEachInALine() {
         Assets a = Assets.NONE.with(folder("C:/lib").withNote("the shared library"))
-                .with(new Asset(Asset.Kind.URL, "https://x.dev", "", Asset.By.AGENT, 2L));
+                .with(new Asset(Asset.Kind.URL, "https://x.dev", "", Author.AGENT, 2L));
         String p = a.prompt();
         assertTrue(p.contains("\n- folder C:/lib: the shared library (added by you)"), p);
         assertTrue(p.contains("\n- url https://x.dev (added by the agent)"), p);
@@ -55,8 +56,8 @@ class AssetsTest {
     void aKindOrWhoNotKnownReadsAsSomethingListed() {
         assertEquals(Asset.Kind.REPOSITORY, Asset.Kind.named("repository"));
         assertEquals(Asset.Kind.FILE, Asset.Kind.named("hologram"));
-        assertEquals(Asset.By.AGENT, Asset.By.named("agent"));
-        assertEquals(Asset.By.PERSON, Asset.By.named(""));
+        assertEquals(Author.AGENT, Author.named("agent"));
+        assertEquals(Author.PERSON, Author.named(""));
         assertTrue(Asset.Kind.REPOSITORY.isFolder());
         assertFalse(Asset.Kind.URL.isFolder());
     }

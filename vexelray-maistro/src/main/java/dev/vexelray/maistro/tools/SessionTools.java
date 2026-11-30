@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.tools;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.assets.Asset;
@@ -39,14 +40,27 @@ public final class SessionTools {
 
     private final SessionDesk desk;
     private final Duration wait;
+    /** Who the changes made through these tools are said to be by: the main agent, or the fork. */
+    private final Author author;
 
+    /** The main agent's tools. */
     public SessionTools(SessionDesk desk) {
-        this(desk, WAIT);
+        this(desk, WAIT, Author.AGENT);
+    }
+
+    /** The tools of {@code author}, which is the agent or the fork. */
+    public SessionTools(SessionDesk desk, Author author) {
+        this(desk, WAIT, author);
     }
 
     SessionTools(SessionDesk desk, Duration wait) {
+        this(desk, wait, Author.AGENT);
+    }
+
+    SessionTools(SessionDesk desk, Duration wait, Author author) {
         this.desk = desk;
         this.wait = wait;
+        this.author = author;
     }
 
     /** The six tools, in the order they are listed to the agent. */
@@ -67,7 +81,7 @@ public final class SessionTools {
                         a -> {
                             String address = a.string("address");
                             String note = a.string("note", "");
-                            return changed(a, () -> desk.add(address, note, Asset.By.AGENT));
+                            return changed(a, () -> desk.add(address, note, author));
                         }),
                 tool("remove_asset", """
                         Takes a folder, a file or a web address out of this session's assets, whoever added it. The \
@@ -178,7 +192,7 @@ public final class SessionTools {
             }
             Change made = new Change(kind.orElse(Change.Op.ADD_ITEM), c.string("id", ""), c.string("heading", ""),
                     c.string("text", ""), c.bool("done", false),
-                    (int) c.integer("position", Change.END, Change.END, 10_000), Asset.By.AGENT, against, 0);
+                    (int) c.integer("position", Change.END, Change.END, 10_000), author, against, 0);
             if (c.failed()) {
                 a.problem(c.problems());
             }

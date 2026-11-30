@@ -24,136 +24,7 @@ import org.junit.jupiter.api.Test;
 
 class AgentSessionTest {
 
-    /** A blocking input stream fed chunk by chunk; an empty chunk is the end. */
-    static final class QueueInput extends InputStream {
-        private final LinkedBlockingQueue<byte[]> chunks = new LinkedBlockingQueue<>();
-        private byte[] current = new byte[0];
-        private int pos;
-        private boolean eof;
 
-        void feed(String text) {
-            chunks.add(text.getBytes(StandardCharsets.UTF_8));
-        }
-
-        void end() {
-            chunks.add(new byte[0]);
-        }
-
-        @Override
-        public int read() {
-            while (pos >= current.length) {
-                if (eof) {
-                    return -1;
-                }
-                try {
-                    current = chunks.take();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return -1;
-                }
-                pos = 0;
-                if (current.length == 0) {
-                    eof = true;
-                    return -1;
-                }
-            }
-            return current[pos++] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] b, int off, int len) {
-            if (len == 0) {
-                return 0;
-            }
-            int c = read();
-            if (c < 0) {
-                return -1;
-            }
-            b[off] = (byte) c;
-            int n = 1;
-            while (n < len && pos < current.length) {
-                b[off + n++] = current[pos++];
-            }
-            return n;
-        }
-    }
-
-    /** A CLI stand-in: records stdin lines, answers each with whatever {@code responder} feeds to stdout. */
-    static final class FakeProcess implements AgentProcess {
-        final QueueInput out = new QueueInput();
-        final QueueInput err = new QueueInput();
-        final List<String> received = new CopyOnWriteArrayList<>();
-        final CountDownLatch ended = new CountDownLatch(1);
-        volatile int exitCode;
-        volatile boolean destroyed;
-        volatile boolean stdinClosed;
-        Consumer<String> responder = line -> { };
-        boolean exitOnStdinClose;
-
-        private final OutputStream in = new OutputStream() {
-            private final ByteArrayOutputStream buf = new ByteArrayOutputStream();
-
-            @Override
-            public synchronized void write(int b) {
-                if (b == '\n') {
-                    String line = buf.toString(StandardCharsets.UTF_8);
-                    buf.reset();
-                    received.add(line);
-                    responder.accept(line);
-                } else {
-                    buf.write(b);
-                }
-            }
-
-            @Override
-            public void close() {
-                stdinClosed = true;
-                if (exitOnStdinClose) {
-                    exit(0);
-                }
-            }
-        };
-
-        void exit(int code) {
-            exitCode = code;
-            out.end();
-            err.end();
-            ended.countDown();
-        }
-
-        @Override
-        public OutputStream stdin() {
-            return in;
-        }
-
-        @Override
-        public InputStream stdout() {
-            return out;
-        }
-
-        @Override
-        public InputStream stderr() {
-            return err;
-        }
-
-        @Override
-        public boolean waitFor(long timeout, TimeUnit unit) throws InterruptedException {
-            return ended.await(timeout, unit);
-        }
-
-        @Override
-        public int exitCode() {
-            return exitCode;
-        }
-
-        @Override
-        public void destroyTree() {
-            if (ended.getCount() > 0) {
-                destroyed = true;
-                exit(137);
-            }
-        }
-    }
 
     static final class Collector implements AgentListener {
         final List<AgentEvent> events = new CopyOnWriteArrayList<>();
@@ -247,7 +118,7 @@ class AgentSessionTest {
             }
         };
         Collector c = new Collector();
-        AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), c, launcherOf(fake));
+        AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), c, fake.launcher());
         assertTrue(s.isRunning());
         assertTrue(s.sessionId().isEmpty());
 
@@ -282,7 +153,7 @@ class AgentSessionTest {
     void malformedAndUnknownLinesDoNotStopTheStream() throws Exception {
         FakeProcess fake = new FakeProcess();
         Collector c = new Collector();
-        AgentSession.start(AgentSession.Options.of(EXE), c, launcherOf(fake));
+        AgentSession.start(AgentSession.Options.of(EXE), c, fake.launcher());
         fake.out.feed("garbage\n{\"type\":\"future_thing\"}\n\n");
         fake.out.feed(String.join("\n", EventParserTest.fixture("real-not-logged-in.jsonl")) + "\n");
         fake.exit(1);
@@ -309,7 +180,7 @@ class AgentSessionTest {
                 exited.countDown();
             }
         };
-        AgentSession.start(AgentSession.Options.of(EXE), l, launcherOf(fake));
+        AgentSession.start(AgentSession.Options.of(EXE), l, fake.launcher());
         String status = "{\"type\":\"system\",\"subtype\":\"status\",\"status\":\"%s\"}\n";
         fake.out.feed(status.formatted("one") + status.formatted("two"));
         fake.exit(0);
@@ -335,7 +206,7 @@ class AgentSessionTest {
                 responses.add(e);
                 acked.countDown();
             }
-        }, launcherOf(fake));
+        }, fake.launcher());
         String id = s.interrupt();
         assertFalse(id.isEmpty());
         assertTrue(acked.await(5, TimeUnit.SECONDS));
@@ -353,7 +224,7 @@ class AgentSessionTest {
     void permissionAnswersAreControlResponses() throws Exception {
         FakeProcess fake = new FakeProcess();
         AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), new AgentListener() {
-        }, launcherOf(fake));
+        }, fake.launcher());
         assertTrue(s.allow("r1", Json.parse("{\"command\":\"ls\"}")));
         assertTrue(s.deny("r2", "no"));
         assertTrue(s.refuse("r3", "not handled"));
@@ -372,7 +243,7 @@ class AgentSessionTest {
     void mcpRepliesAreControlResponsesCarryingTheServersAnswer() throws Exception {
         FakeProcess fake = new FakeProcess();
         AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), new AgentListener() {
-        }, launcherOf(fake));
+        }, fake.launcher());
         assertTrue(s.answerMcp("r1", Json.parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}")));
         assertEquals(List.of("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":"
                 + "\"r1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}}}}"),
@@ -395,7 +266,7 @@ class AgentSessionTest {
     void allowingWithAnOfferSendsItBackVerbatim() throws Exception {
         FakeProcess fake = new FakeProcess();
         AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), new AgentListener() {
-        }, launcherOf(fake));
+        }, fake.launcher());
         String update = "{\"type\":\"addRules\",\"behavior\":\"allow\",\"destination\":\"session\","
                 + "\"rules\":[{\"toolName\":\"Bash\",\"ruleContent\":\"ls\"}]}";
         assertTrue(s.allow("r1", Json.parse("{\"command\":\"ls\"}"),
@@ -429,7 +300,7 @@ class AgentSessionTest {
         FakeProcess fake = new FakeProcess();
         fake.exitOnStdinClose = true;
         Collector c = new Collector();
-        AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), c, launcherOf(fake));
+        AgentSession s = AgentSession.start(AgentSession.Options.of(EXE), c, fake.launcher());
         s.close();
         assertTrue(c.exited.await(5, TimeUnit.SECONDS));
         assertFalse(fake.destroyed);
@@ -457,14 +328,11 @@ class AgentSessionTest {
             public void onProcessExit(AgentEvent.ProcessExit e) {
                 exited.countDown();
             }
-        }, launcherOf(fake));
+        }, fake.launcher());
         holder[0] = s;
         started.countDown();
         fake.out.feed("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false}\n");
         assertTrue(exited.await(5, TimeUnit.SECONDS));
     }
 
-    private static AgentProcess.Launcher launcherOf(FakeProcess fake) {
-        return (command, workingDir, environment) -> fake;
-    }
 }

@@ -1,10 +1,11 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.archive.ConversationFiles;
-import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.DataFile;
 import dev.vexelray.maistro.data.SessionData;
+import dev.vexelray.maistro.session.Forking;
 import dev.vexelray.maistro.session.MapState;
 import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionCodec;
@@ -117,8 +118,9 @@ public final class HostServer implements Events, SessionHost {
             return;
         }
         SessionData data = host.keepDataIn(DataFile.in(folder));
+        Forking forks = host.keepForksIn(ForkLog.in(folder));
         synchronized (this) {
-            state = state.withData(d -> data);
+            state = state.withData(d -> data).withFork(f -> forks);
         }
         try {
             ConversationFiles.read(folder).ifPresent(json -> {
@@ -244,12 +246,12 @@ public final class HostServer implements Events, SessionHost {
         conduit.subscribe(Wire.ABANDON, (m, ctx) -> host.abandon(m.strand()));
         conduit.subscribe(Wire.RESUME, (m, ctx) -> host.resume(m.conversation()));
         conduit.subscribe(Wire.STOP, (m, ctx) -> stop());
-        conduit.subscribe(Wire.ADD_ASSET, (m, ctx) -> host.addAsset(m.address(), m.note(), Asset.By.PERSON));
+        conduit.subscribe(Wire.ADD_ASSET, (m, ctx) -> host.addAsset(m.address(), m.note(), Author.PERSON));
         conduit.subscribe(Wire.REMOVE_ASSET, (m, ctx) -> host.removeAsset(m.address()));
         conduit.subscribe(Wire.NOTE_ASSET, (m, ctx) -> host.noteAsset(m.address(), m.note()));
         conduit.subscribe(Wire.CHANGE_DATA, (m, ctx) -> Change.Op.named(m.op()).ifPresentOrElse(
                 op -> host.changeData(new Change(op, m.id(), m.heading(), m.text(), m.done(), m.position(),
-                        Asset.By.PERSON, 0, 0)),
+                        Author.PERSON, 0, 0)),
                 () -> host.status("This session host does not know how to " + m.op() + ".")));
         conduit.addPeerListener(new PeerListener() {
             @Override

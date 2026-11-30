@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.Asset;
@@ -304,7 +305,7 @@ class ConnectionTest {
         assertTrue(client.addAsset(lib.toString()));
         await(d -> d.session().assets().find(real).isPresent(), "listed as the host found it");
         assertEquals(Asset.Kind.FOLDER, model.doc().session().assets().find(real).orElseThrow().kind());
-        assertEquals(Asset.By.PERSON, model.doc().session().assets().find(real).orElseThrow().by());
+        assertEquals(Author.PERSON, model.doc().session().assets().find(real).orElseThrow().by());
 
         assertTrue(client.addAsset(home.resolve("no-such").toString()));
         await(d -> d.status().startsWith("There is nothing at"), "refused, saying why");

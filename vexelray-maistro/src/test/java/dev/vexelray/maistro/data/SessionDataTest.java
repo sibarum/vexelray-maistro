@@ -1,7 +1,7 @@
 package dev.vexelray.maistro.data;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.Json;
-import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.session.SessionCodec;
 import dev.vexelray.maistro.session.SessionState;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class SessionDataTest {
     }
 
     private static Change agent(Change c, long against) {
-        return c.madeBy(Asset.By.AGENT, against, 0);
+        return c.madeBy(Author.AGENT, against, 0);
     }
 
     private static List<String> texts(SessionData d, String heading) {
@@ -119,7 +119,7 @@ class SessionDataTest {
         assertTrue(d.item(fix).orElseThrow().done(), "made against what it saw, it goes");
         d = ok(d, agent(Change.editItem(fix, "Fix both builds"), 2));
         assertEquals("Fix both builds", d.item(fix).orElseThrow().text(), "its own later change is not in its way");
-        d = ok(d, Change.editItem(fix, "Fix every build").madeBy(Asset.By.PERSON, 0, 0));
+        d = ok(d, Change.editItem(fix, "Fix every build").madeBy(Author.PERSON, 0, 0));
         assertEquals("Fix every build", d.item(fix).orElseThrow().text(), "the person's edits win");
     }
 

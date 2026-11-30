@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.session;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.SessionData;
@@ -81,10 +82,11 @@ public final class SessionFold {
         s.on(Wire.SNAPSHOT, SessionFold::snapshot);
         s.on(Wire.STOPPING, SessionFold::stopping);
         s.on(Wire.ASSET_ADDED, (st, e) -> st.withAssets(a -> a.with(new Asset(Asset.Kind.named(e.kind()),
-                e.address(), e.note(), Asset.By.named(e.by()), e.added()))));
+                e.address(), e.note(), Author.named(e.by()), e.added()))));
         s.on(Wire.ASSET_REMOVED, (st, e) -> st.withAssets(a -> a.without(e.address())));
         s.on(Wire.ASSET_NOTED, (st, e) -> st.withAssets(a -> a.noted(e.address(), e.note())));
         s.on(Wire.DATA_CHANGED, SessionFold::dataChanged);
+        s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost())));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -334,7 +336,9 @@ public final class SessionFold {
         try {
             // The data is not in the conversation but in its own log, which the same host keeps: it carries over.
             SessionData data = st.data();
-            return SessionState.resumed(ConversationCodec.decode(e.conversation())).withData(d -> data);
+            Forking fork = st.fork();
+            return SessionState.resumed(ConversationCodec.decode(e.conversation())).withData(d -> data)
+                    .withFork(f -> fork);
         } catch (IllegalArgumentException x) {
             return st;
         }
@@ -351,7 +355,7 @@ public final class SessionFold {
             return st;
         }
         Change c = new Change(op.get(), e.id(), e.heading(), e.text(), e.done(), e.position(),
-                Asset.By.named(e.by()), e.against(), e.at());
+                Author.named(e.by()), e.against(), e.at());
         SessionData.Applied a = st.data().apply(c);
         if (!a.ok()) {
             LOG.warn("the host's data change did not apply here: {}", a.refused());

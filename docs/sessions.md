@@ -4,7 +4,8 @@ Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one proc
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
 icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
 conversation, and the notice of an ask with nobody attached; and slice 5, the assets as the person and the agent keep them, but for the folders' say over the mutating tools,
-which waits for those tools; and all of slice 6, the session data as the person and the main agent keep it. The rest is not. It sits under [design.md](design.md), whose
+which waits for those tools; all of slice 6, the session data as the person and the main agent keep it; and slice 7a, the fork that keeps
+it current, measured. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -176,23 +177,30 @@ person: the fork never undoes what the person just did. It is the same rule `exp
 After a turn of the main strand ends, the host runs a throwaway copy of the conversation:
 
 ```
-claude -p --resume <session> --fork-session --no-session-persistence --tools "" \
-       --mcp-config <only maistro-session> --allowedTools mcp__maistro-session__*
+claude -p --resume <session> --fork-session --no-session-persistence <the main strand's own options and tools>
 ```
 
-- **It sees the whole conversation and can do one thing.** With no built-in tools and only the `maistro-session`
-  server, it can read and change the session data and nothing else: it cannot read a file, run a program, or say
-  anything to the person. It leaves no session file behind.
+- **It sees the whole conversation and can do one thing.** It is started as the main strand is, the same system
+  prompt and the same tools, because those are the start of every request and so what Claude Code's prompt cache
+  holds (see *What it costs*). It is kept to the data by the permission prompt instead: nothing runs without asking,
+  and the host refuses every tool it asks for but `data` and `change_data`. A built-in that never asks (Claude Code's
+  tool search, which loads the deferred MCP tools) runs; nothing that changes anything does. It cannot say anything to
+  the person, and it leaves no session file behind.
 - **Its prompt** says what the data is for, gives it the current lists with their version, and asks it to bring them
   in line with the conversation: add what was decided or asked for, mark what was done, and change nothing the
   conversation does not support.
 - **It costs the main strand nothing.** The main agent's context is untouched, which is the point.
-- **What it costs.** A fork reads the whole conversation again. Started as soon as the turn ends, on the same model,
-  its prompt begins with what the main strand just sent, so most of it is read from the prompt cache. A cheaper
-  model would lose that cache; which is cheaper overall is measured, not guessed (see the open questions).
+- **What it costs.** A fork reads the whole conversation again. Started as soon as the turn ends, on the same model
+  and the same prompt, most of it is read from the prompt cache. Measured on 2026-11-30 (Claude Code 2.1.330, Opus
+  5.5, a three-turn conversation, each fork a few calls of `data` and `change_data`): started as the strand is, a fork
+  read 130,000 to 176,000 tokens from the cache, wrote about 7,000 to it, and cost $0.086 to $0.104; started lean
+  (`--tools ""` and only `maistro-session`) it read 30,000 to 55,000 from the cache but wrote about 20,000 and cost
+  $0.164 to $0.180, about 1.8 times as much. The main strand's own turns cost $0.011 to $0.135 each, so a fork after
+  every turn about doubles a short conversation's cost. Both setups made the same, sensible changes. Each fork's usage
+  is in `forks.jsonl` in the session folder; `-Dmaistro.fork=lean` (or `off`) runs the other setup (or none).
 - **One at a time.** A turn that ends while a fork runs is not given a fork of its own: one more runs when the current
   one finishes, from the conversation as it is then. A fork that fails is logged and shown as a chip on the data, and
-  touches nothing.
+  touches nothing it had not already changed. One that runs five minutes is ended.
 - **It can be turned off** per session, and run on demand from the window.
 
 ### How the main agent uses it
@@ -390,7 +398,19 @@ require:
    (`SessionData.prompt`: each heading and item with its id, ticked or not, and the version), once; the transcript
    keeps what the person said. A compaction is not seen yet, so the data is not given after one. An item's text
    wraps, and is edited from its own icon, as a heading's name is.
-7. **The fork**, and its measured cost.
+7. **The fork**, and its measured cost. Split in two:
+   *7a built 2026-11-30: the fork runs, and is measured.* `host/Fork`: after a turn of the main strand ends with a
+   session id, one fork at a time (one more after it for any turns that ended meanwhile), on the host's work, started
+   from `Host.agentOptions` as every strand is, with `--resume`, `--fork-session` and `--no-session-persistence`. Its
+   asks are answered by a gate (only `data` and `change_data`), its `maistro-session` calls by a server of its own
+   whose changes are the fork's (`Author.FORK`, which replaces `Asset.By`), every other server's by the strand's
+   toolset, which answers the handshake alike. It is told its task in one message (`Fork.TASK`), and ended after its
+   result or five minutes. `Up.ForkState` says it is running, done (with how many changes) or failed (with why), with
+   the runs and their cost so far; `SessionState.fork` folds it, and a host carrying a conversation on starts from
+   `forks.jsonl`'s totals. The lists show a chip while it runs and when it failed, its items say "added by the fork",
+   and SESSION reads "lists kept: $0.0123 in 1". A fork that never started a process (no Claude Code) says why and is
+   not counted. Measured as *What it costs* says; the same setup stays.
+   *7b, not built:* the fork turned off per session (kept with the conversation) and run on demand from the window.
 
 Then the rest of the tools foundation (agent-tools.md, slice 2 on), with a session meaning a host.
 
@@ -401,8 +421,10 @@ runs, opens it again and looks: the same turn, finished.
 
 - **Per conversation, or per main?** Per conversation now. When a main has a tree of tasks, the tasks could live in
   main's host or each in its own; the icon count says main's.
-- **The fork's model and frequency.** The same model after every turn, with its cache, against a cheaper model less
-  often; measured on real conversations before it is fixed.
+- **The fork's model and frequency.** Measured: on the same model, the same prompt costs about half what a different
+  one does, and a fork costs about as much as a short turn. Still open: whether to run it after every turn or only
+  when the conversation comes to rest (the person away, or after several turns), and whether a cheaper model, which
+  loses the cache, is cheaper still for a long conversation.
 - **Two clients and one ask.** The first answer wins and the other client sees it settled; whether a second
   window should even be offered the buttons is open.
 - **The local socket's safety.** A Unix-domain socket under the person's profile is reachable only by their own

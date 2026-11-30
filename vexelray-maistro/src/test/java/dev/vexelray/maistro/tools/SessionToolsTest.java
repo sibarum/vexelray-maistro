@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.tools;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.assets.Asset;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The {@code maistro-session} tools against a desk that records what it is asked (docs/sessions.md, <i>Assets</i>). */
 class SessionToolsTest {
 
-    private static final Asset LIB = new Asset(Asset.Kind.FOLDER, "C:/lib", "the library", Asset.By.PERSON, 1L);
+    private static final Asset LIB = new Asset(Asset.Kind.FOLDER, "C:/lib", "the library", Author.PERSON, 1L);
 
     /** A desk that says yes to all, or what {@link #answer} says, and remembers each change asked for. */
     private static final class Recording implements SessionDesk {
@@ -35,7 +36,7 @@ class SessionToolsTest {
         }
 
         @Override
-        public CompletableFuture<Change> add(String given, String note, Asset.By by) {
+        public CompletableFuture<Change> add(String given, String note, Author by) {
             asked.add("add " + given + " | " + note + " | " + by.label());
             Asset a = new Asset(Asset.Kind.URL, given, note, by, 2L);
             return answer != null ? answer
@@ -174,7 +175,7 @@ class SessionToolsTest {
                 + "{\"op\":\"remove_heading\",\"id\":\"tasks\"}]}");
         assertFalse(r.get("isError").asBool(false), r.toJson());
         assertEquals(3, desk.changed.size());
-        assertTrue(desk.changed.stream().allMatch(c -> c.by() == Asset.By.AGENT && c.against() == 0));
+        assertTrue(desk.changed.stream().allMatch(c -> c.by() == Author.AGENT && c.against() == 0));
         List<JsonValue> results = r.get("structuredContent").get("results").items();
         assertEquals("i1", results.get(0).get("id").asString());
         assertTrue(results.get(1).get("applied").asBool(false));

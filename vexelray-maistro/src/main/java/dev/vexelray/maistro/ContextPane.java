@@ -1,6 +1,8 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.session.AgentInfo;
+import dev.vexelray.maistro.session.Forking;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Node;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
@@ -46,6 +48,7 @@ final class ContextPane {
     private final Node branch;
     private final Node all;
     private final Node allRow;
+    private final Node forks;
 
     private volatile Runnable branchAction = () -> { };
 
@@ -96,6 +99,8 @@ final class ContextPane {
         turns = value();
         cost = value();
         tokens = value();
+        forks = value();
+        gui.landmark(Landmarks.CONTEXT_FORKS, forks);
 
         Node sessionSection = section("SESSION",
                 readout("model", model),
@@ -104,7 +109,8 @@ final class ContextPane {
                 readout("turns", turns),
                 readout("cost", cost),
                 readout("tokens", tokens),
-                allRow = readout("all strands", all));
+                allRow = readout("all strands", all),
+                readout("lists kept", forks));
         gui.landmark(Landmarks.CONTEXT_SESSION, sessionSection);
 
         root = gui.column()
@@ -194,7 +200,7 @@ final class ContextPane {
 
     private Node assetRow(int n, Asset a) {
         String address = a.address();
-        Node kind = gui.text(a.kind().label() + (a.by() == Asset.By.AGENT ? " · agent" : ""))
+        Node kind = gui.text(a.kind().label() + (a.by() == Author.AGENT ? " · agent" : ""))
                 .font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM));
         Node where = gui.text(tail(address)).font(Type.MONO).textSize(Type.CODE)
                 .textColor(gui.theme().color(Role.INK)).wordWrap(true).width(Length.grow(1f));
@@ -229,6 +235,12 @@ final class ContextPane {
     /** What "Branch from here" does. */
     void onBranch(Runnable action) {
         this.branchAction = action;
+    }
+
+    /** What the forks that keep the lists current have cost, in how many runs. */
+    void show(Forking fork) {
+        forks.text(fork.runs() == 0 ? "-" : String.format(Locale.ROOT, "$%.4f in %d", fork.cost(), fork.runs()));
+        data.show(fork);
     }
 
     /** The cost of every strand together; shown only when there is more than the main one. */

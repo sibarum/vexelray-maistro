@@ -1,6 +1,6 @@
 package dev.vexelray.maistro.data;
 
-import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.author.Author;
 
 import java.util.Optional;
 
@@ -19,7 +19,7 @@ import java.util.Optional;
  *                 has changed since then is refused
  * @param at       when it was made, in epoch milliseconds
  */
-public record Change(Op op, String id, String heading, String text, boolean done, int position, Asset.By by,
+public record Change(Op op, String id, String heading, String text, boolean done, int position, Author by,
                      long against, long at) {
 
     /** A position past the last: the end of the list. */
@@ -29,7 +29,7 @@ public record Change(Op op, String id, String heading, String text, boolean done
         id = id == null ? "" : id;
         heading = heading == null ? "" : heading;
         text = text == null ? "" : text;
-        by = by == null ? Asset.By.PERSON : by;
+        by = by == null ? Author.PERSON : by;
     }
 
     /** What a change does. Items are changed by their id, and so are headings. */
@@ -158,11 +158,11 @@ public record Change(Op op, String id, String heading, String text, boolean done
     }
 
     private static Change asked(Op op, String id, String heading, String text, boolean done, int position) {
-        return new Change(op, id, heading, text, done, position, Asset.By.PERSON, 0, 0);
+        return new Change(op, id, heading, text, done, position, Author.PERSON, 0, 0);
     }
 
     /** This change made by {@code by}, against version {@code against}, at {@code at}. */
-    public Change madeBy(Asset.By by, long against, long at) {
+    public Change madeBy(Author by, long against, long at) {
         return new Change(op, id, heading, text, done, position, by, against, at);
     }
 

@@ -92,6 +92,8 @@ public final class Wire {
             MessageType.of(Up_AssetNotedIntrabuf.CODEC, Up.AssetNoted.class);
     public static final MessageType<Up.DataChanged> DATA_CHANGED =
             MessageType.of(Up_DataChangedIntrabuf.CODEC, Up.DataChanged.class);
+    public static final MessageType<Up.ForkState> FORK_STATE =
+            MessageType.of(Up_ForkStateIntrabuf.CODEC, Up.ForkState.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
@@ -100,7 +102,7 @@ public final class Wire {
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
             ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED,
-            DATA_CHANGED);
+            DATA_CHANGED, FORK_STATE);
 
     // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
 

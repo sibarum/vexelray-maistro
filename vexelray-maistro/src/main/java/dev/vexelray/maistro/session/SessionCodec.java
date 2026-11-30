@@ -49,6 +49,8 @@ public final class SessionCodec {
                 .put("map", ConversationCodec.map(s.map().graph(), s.map().positions(), s.map().turn()))
                 .put("assets", ConversationCodec.assets(s.assets()))
                 .put("data", DataCodec.data(s.data()))
+                .put("fork", JsonValue.Obj.builder().put("state", s.fork().state()).put("detail", s.fork().detail())
+                        .put("runs", s.fork().runs()).put("cost", s.fork().cost()).build())
                 .build()
                 .toJson();
     }
@@ -79,6 +81,8 @@ public final class SessionCodec {
         return new SessionState(new Meta(id, v.get("title").asString(), v.get("started").asLong(0)), strands,
                 new MapState(ConversationCodec.graph(m), ConversationCodec.positions(m.get("positions")),
                         (int) m.get("turn").asLong(0)), ConversationCodec.assets(v.get("assets")),
-                DataCodec.data(v.get("data")));
+                DataCodec.data(v.get("data")), new Forking(v.get("fork").get("state").asString(),
+                v.get("fork").get("detail").asString(), (int) v.get("fork").get("runs").asLong(0),
+                v.get("fork").get("cost").asDouble(0)));
     }
 }

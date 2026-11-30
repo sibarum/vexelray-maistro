@@ -1,8 +1,8 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
-import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.DataFile;
@@ -285,28 +285,28 @@ class HostTest {
 
     @Test
     void theAgentsRefusalIsSaidToItAndNotOnTheStatusLine() throws Exception {
-        AssetDesk.Change c = made(host.desk().add("no-such-folder", "", Asset.By.AGENT));
+        AssetDesk.Change c = made(host.desk().add("no-such-folder", "", Author.AGENT));
         assertFalse(c.done());
         assertTrue(c.said().startsWith("There is nothing at "), c.said());
         assertTrue(of(Up.Status.class).isEmpty(), "the agent reads it in its tool's answer");
 
-        made(host.desk().add("no-such-folder", "", Asset.By.PERSON));
+        made(host.desk().add("no-such-folder", "", Author.PERSON));
         assertEquals(1, of(Up.Status.class).size(), "the person reads it on the status line");
     }
 
     @Test
     void anAssetIsFoundByAnotherSpellingOfItsPath() throws Exception {
         Path lib = Files.createDirectories(home.resolve("lib"));
-        AssetDesk.Change added = made(host.desk().add(lib.toString(), "", Asset.By.AGENT));
+        AssetDesk.Change added = made(host.desk().add(lib.toString(), "", Author.AGENT));
         assertTrue(added.done(), added.said());
-        assertEquals(Asset.By.AGENT, added.asset().by());
+        assertEquals(Author.AGENT, added.asset().by());
         assertEquals("agent", of(Up.AssetAdded.class).getFirst().by());
 
         AssetDesk.Change noted = made(host.desk().note(lib + "/./", "the library"));
         assertTrue(noted.done(), noted.said());
         assertEquals("the library", host.assets().entries().getFirst().note());
 
-        AssetDesk.Change again = made(host.desk().add(lib.toString(), "", Asset.By.AGENT));
+        AssetDesk.Change again = made(host.desk().add(lib.toString(), "", Author.AGENT));
         assertTrue(again.said().contains("already an asset"), again.said());
         assertEquals(1, of(Up.AssetAdded.class).size(), "nothing changed, nothing said");
 
@@ -321,7 +321,7 @@ class HostTest {
     @Test
     void aChangeAskedForAsTheHostEndsIsRefusedNotLeftWaiting() throws Exception {
         host.close();
-        AssetDesk.Change c = made(host.desk().add(home.toString(), "", Asset.By.AGENT));
+        AssetDesk.Change c = made(host.desk().add(home.toString(), "", Author.AGENT));
         assertFalse(c.done());
         assertEquals(Host.CLOSING, c.said());
     }
@@ -335,7 +335,7 @@ class HostTest {
         assertEquals("i1", of(Up.DataChanged.class).getFirst().id());
         assertEquals("person", of(Up.DataChanged.class).getFirst().by());
 
-        SessionData.Applied agent = host.changeData(Change.removeHeading("tasks").madeBy(Asset.By.AGENT, 1, 0))
+        SessionData.Applied agent = host.changeData(Change.removeHeading("tasks").madeBy(Author.AGENT, 1, 0))
                 .get(5, TimeUnit.SECONDS);
         assertFalse(agent.ok());
         assertTrue(of(Up.Status.class).isEmpty(), "the agent reads its refusal in its tool's answer");

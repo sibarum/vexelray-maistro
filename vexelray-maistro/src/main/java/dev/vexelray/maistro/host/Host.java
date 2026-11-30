@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
@@ -12,6 +13,8 @@ import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.DataFile;
 import dev.vexelray.maistro.data.SessionData;
+import dev.vexelray.maistro.map.MapProtocol;
+import dev.vexelray.maistro.session.Forking;
 import dev.vexelray.maistro.spi.FileNames;
 import dev.vexelray.maistro.tools.SessionDesk;
 import dev.vexelray.maistro.tools.Toolset;
@@ -125,6 +128,8 @@ public final class Host implements AutoCloseable {
     /** What refuses each change asked for and not yet made, as the host closes, so nobody waits on one. */
     private final Set<Runnable> pending = ConcurrentHashMap.newKeySet();
     private final SessionDesk desk = new Desk();
+    /** The fork that keeps the session's data current after each turn of the main strand. */
+    private final Fork fork;
 
     /**
      * @param tools the tools for this host's agents, made from where they change the session's assets ({@link #desk})
@@ -137,6 +142,7 @@ public final class Host implements AutoCloseable {
         this.check = new AssetCheck(FileNames.current(),
                 (launch.cwd().isBlank() ? Path.of("") : Path.of(launch.cwd())).toAbsolutePath().normalize());
         this.toolset = tools.apply(desk);
+        this.fork = new Fork(this, desk, "maistro");
     }
 
     /** The session's assets, as this host last said them: what a strand's process is started with. */
@@ -162,6 +168,28 @@ public final class Host implements AutoCloseable {
 
     <T extends Up.Event> void emit(MessageType<T> type, LongFunction<T> event) {
         events.emit(type, event);
+    }
+
+    /**
+     * What every Claude Code process of this session is started with: each strand's, and the fork's. One place, so a
+     * fork begins exactly as the strand it copies did (its system prompt, its folders, its model), which is what lets
+     * Claude Code read the conversation it carries on from its prompt cache rather than afresh. The caller adds the
+     * session to resume and the tools.
+     */
+    AgentSession.Options agentOptions(Path exe) {
+        Assets a = assets;
+        String prompt = CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS + (a.isEmpty() ? "" : "\n\n" + a.prompt());
+        return AgentSession.Options.of(exe)
+                .withAppendSystemPrompt(prompt)
+                .withAddedFolders(a.folders())
+                .withPermissionPrompts()
+                .withModel(blankToNull(launch.model()))
+                .withPermissionMode(blankToNull(launch.permissionMode()))
+                .withWorkingDirectory(launch.cwd().isBlank() ? null : Path.of(launch.cwd()));
+    }
+
+    static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     /** Strand {@code id}'s lane, made the first time it is wanted. */
@@ -285,6 +313,19 @@ public final class Host implements AutoCloseable {
         events.startOver(Wire.RESUMED, seq -> new Up.Resumed(seq, "", json));
     }
 
+    /**
+     * A turn of the main strand ended in Claude Code session {@code sessionId}: the fork brings the data in line with it
+     * (docs/sessions.md, <i>The fork that keeps it current</i>). Returns at once.
+     */
+    void mainTurnEnded(String sessionId) {
+        fork.after(sessionId);
+    }
+
+    /** Keep each fork's cost in {@code log} from now on: what the forks have cost so far. As the host starts. */
+    Forking keepForksIn(ForkLog log) {
+        return fork.keepIn(log);
+    }
+
     /** Where the session's assets are changed: the window's commands and the agent's {@code maistro-session} tools. */
     public SessionDesk desk() {
         return desk;
@@ -296,12 +337,12 @@ public final class Host implements AutoCloseable {
      * in the status line; one of the agent's is said to it, by its tool. One already listed keeps who added it and
      * when, and takes {@code note} unless it is empty. Returns at once.
      */
-    public CompletableFuture<AssetDesk.Change> addAsset(String given, String note, Asset.By by) {
+    public CompletableFuture<AssetDesk.Change> addAsset(String given, String note, Author by) {
         return onDesk("assets", () -> {
             AssetCheck.Found f = check.check(given);
             if (!f.ok()) {
                 LOG.info("not an asset: {} ({})", given, f.problem());
-                if (by == Asset.By.PERSON) {
+                if (by == Author.PERSON) {
                     status(f.problem());
                 }
                 return AssetDesk.Change.refused(f.problem(), assets);
@@ -417,7 +458,7 @@ public final class Host implements AutoCloseable {
         return onDesk("lists", () -> {
             SessionData.Applied a;
             synchronized (dataLock) {
-                long against = asked.by() == Asset.By.PERSON ? data.version() : asked.against();
+                long against = asked.by() == Author.PERSON ? data.version() : asked.against();
                 a = data.apply(asked.madeBy(asked.by(), against, System.currentTimeMillis()));
                 if (a.ok()) {
                     try {
@@ -438,7 +479,7 @@ public final class Host implements AutoCloseable {
                 }
             }
             LOG.info("data change refused: {} ({})", asked.op().label(), a.refused());
-            if (asked.by() == Asset.By.PERSON) {
+            if (asked.by() == Author.PERSON) {
                 status(a.refused());
             }
             return a;
@@ -543,6 +584,7 @@ public final class Host implements AutoCloseable {
     /** Every process ends, waiting for each, and the tools close. */
     @Override
     public void close() {
+        fork.close();
         deskWork.shutdownNow();
         for (Runnable refuse : List.copyOf(pending)) {
             refuse.run();
@@ -567,7 +609,7 @@ public final class Host implements AutoCloseable {
         }
 
         @Override
-        public CompletableFuture<Change> add(String given, String note, Asset.By by) {
+        public CompletableFuture<Change> add(String given, String note, Author by) {
             return addAsset(given, note, by);
         }
 

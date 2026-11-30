@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.archive;
 
+import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
@@ -147,7 +148,7 @@ public final class ConversationCodec {
             String address = a.get("address").asString();
             if (!address.isBlank()) {
                 out = out.with(new Asset(Asset.Kind.named(a.get("kind").asString()), address,
-                        a.get("note").asString(), Asset.By.named(a.get("by").asString()), a.get("added").asLong(0)));
+                        a.get("note").asString(), Author.named(a.get("by").asString()), a.get("added").asLong(0)));
             }
         }
         return out;

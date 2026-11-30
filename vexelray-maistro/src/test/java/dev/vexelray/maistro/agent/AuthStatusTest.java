@@ -74,7 +74,7 @@ class AuthStatusTest {
 
     @Test
     void checkRunsAuthStatusWithItsInputClosed() throws Exception {
-        AgentSessionTest.FakeProcess fake = new AgentSessionTest.FakeProcess();
+        FakeProcess fake = new FakeProcess();
         AtomicReference<List<String>> ran = new AtomicReference<>();
         fake.out.feed(SIGNED_OUT);
         fake.exit(1);
