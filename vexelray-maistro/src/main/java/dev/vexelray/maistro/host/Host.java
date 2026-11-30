@@ -9,6 +9,9 @@ import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetCheck;
 import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.assets.Assets;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.DataFile;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.spi.FileNames;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
@@ -17,6 +20,7 @@ import dev.vexelray.maistro.wire.Wire;
 import sibarum.elektro.queue.message.MessageType;
 import sibarum.probe.Log;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,8 +87,8 @@ public final class Host implements AutoCloseable {
     static final String BUSY = "The agent is working. Interrupt it (Escape) or wait for the reply, then switch.";
     static final String BRANCH_BUSY =
             "The branch is working. Interrupt it (Escape) or wait for its reply, then merge.";
-    /** What an asset change asked for as the host ends is answered. */
-    static final String CLOSING = "The session is ending; the assets were not changed.";
+    /** What a change to the assets or the data asked for as the host ends is answered. */
+    static final String CLOSING = "The session is ending; nothing was changed.";
 
     private final Launch launch;
     private final Toolset toolset;
@@ -99,15 +103,22 @@ public final class Host implements AutoCloseable {
     private volatile Assets assets = Assets.NONE;
     /** Held while an asset change is checked and said, so two changes are said in the order they were made. */
     private final Object assetsLock = new Object();
+    /** The session's data, as the changes this host made say it. Written under {@link #dataLock}. */
+    private volatile SessionData data = SessionData.START;
+    /** Held while a data change is applied, written and said, so changes are said in the order they were made. */
+    private final Object dataLock = new Object();
+    /** Where the data's changes are kept: nowhere until the host is given its folder ({@link #keepDataIn}). */
+    private volatile DataFile dataFile = DataFile.NONE;
     /**
-     * Where asset changes are checked against the disk, one at a time and in order: a path on a server that has gone
-     * can take a long time to answer, and the commands after it must not wait on it.
+     * The session desk: where changes to the assets and the data are made, one at a time and in order, off the thread
+     * commands arrive on. An asset is checked against the disk there (a path on a server that has gone can take a long
+     * time to answer), and a data change is written to its log there, so the commands after either never wait.
      */
-    private final ExecutorService assetWork =
-            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("maistro-assets").factory());
+    private final ExecutorService deskWork =
+            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("maistro-desk").factory());
     private final AssetCheck check;
-    /** The asset changes asked for and not yet made: refused as the host closes, so no tool waits on one. */
-    private final Set<CompletableFuture<AssetDesk.Change>> pending = ConcurrentHashMap.newKeySet();
+    /** What refuses each change asked for and not yet made, as the host closes, so nobody waits on one. */
+    private final Set<Runnable> pending = ConcurrentHashMap.newKeySet();
     private final AssetDesk desk = new Desk();
 
     /**
@@ -281,7 +292,7 @@ public final class Host implements AutoCloseable {
      * when, and takes {@code note} unless it is empty. Returns at once.
      */
     public CompletableFuture<AssetDesk.Change> addAsset(String given, String note, Asset.By by) {
-        return onAssetThread(() -> {
+        return onDesk("assets", () -> {
             AssetCheck.Found f = check.check(given);
             if (!f.ok()) {
                 LOG.info("not an asset: {} ({})", given, f.problem());
@@ -310,7 +321,7 @@ public final class Host implements AutoCloseable {
             assetsChanged();
             return AssetDesk.Change.made(known ? a.address() + " was already an asset; its note now says " + a.note()
                     + "." : "Listed " + a.kind().label() + " " + a.address() + " as an asset.", a, after);
-        });
+        }, why -> AssetDesk.Change.refused(why, assets));
     }
 
     /**
@@ -318,7 +329,7 @@ public final class Host implements AutoCloseable {
      * none is there. In order with the others.
      */
     public CompletableFuture<AssetDesk.Change> removeAsset(String address) {
-        return onAssetThread(() -> {
+        return onDesk("assets", () -> {
             Assets after;
             Asset a;
             synchronized (assetsLock) {
@@ -334,12 +345,12 @@ public final class Host implements AutoCloseable {
             }
             assetsChanged();
             return AssetDesk.Change.made("Took " + a.address() + " out of the assets.", null, after);
-        });
+        }, why -> AssetDesk.Change.refused(why, assets));
     }
 
     /** The asset at {@code address} says {@code note} now; refused if none is there. In order with the others. */
     public CompletableFuture<AssetDesk.Change> noteAsset(String address, String note) {
-        return onAssetThread(() -> {
+        return onDesk("assets", () -> {
             String n = Asset.note(note);
             Asset a;
             Assets after;
@@ -361,7 +372,72 @@ public final class Host implements AutoCloseable {
             assetsChanged();
             return AssetDesk.Change.made(n.isEmpty() ? a.address() + " has no note now."
                     : a.address() + " says " + n + " now.", a, after);
-        });
+        }, why -> AssetDesk.Change.refused(why, assets));
+    }
+
+    /** The session's data, as this host last said it. */
+    public SessionData data() {
+        return data;
+    }
+
+    /**
+     * Keep the session's data in {@code file} from now on, and read what it already holds: the data folded from its
+     * log. Called once, as the host starts on its folder and before any client hears it. A log that cannot be read is
+     * not written to either, so nothing is appended to a file whose start is unknown; the session starts its data
+     * afresh and says why.
+     */
+    public SessionData keepDataIn(DataFile file) {
+        synchronized (dataLock) {
+            try {
+                data = SessionData.fold(file.read());
+                dataFile = file;
+                LOG.info("the session's data is at version {}", data.version());
+            } catch (IOException e) {
+                LOG.warn("could not read the session's data; it starts afresh and is not kept", e);
+                data = SessionData.START;
+                status("The session's lists could not be read (" + e.getMessage() + "): changes to them are not kept.");
+            }
+            return data;
+        }
+    }
+
+    /**
+     * Make {@code asked} to the session's data (docs/sessions.md, <i>Session data</i>): applied on the session desk,
+     * after the changes asked for before it, written to the log, and said to every client. The person's change is made
+     * against the data as it stands, so it is never refused as stale; anyone else's is made against the version it
+     * names, and is refused when what it touches has been changed since by someone else. A refusal of the person's is
+     * said on the status line. Returns at once.
+     */
+    public CompletableFuture<SessionData.Applied> changeData(Change asked) {
+        return onDesk("lists", () -> {
+            SessionData.Applied a;
+            synchronized (dataLock) {
+                long against = asked.by() == Asset.By.PERSON ? data.version() : asked.against();
+                a = data.apply(asked.madeBy(asked.by(), against, System.currentTimeMillis()));
+                if (a.ok()) {
+                    try {
+                        dataFile.append(a.change());
+                    } catch (IOException e) {
+                        LOG.warn("could not write a change to the session's data", e);
+                        a = new SessionData.Applied(data, null, "The change could not be kept: " + e.getMessage());
+                    }
+                }
+                if (a.ok()) {
+                    data = a.data();
+                    Change c = a.change();
+                    LOG.info("data {} by {}: {} (version {})", c.op().label(), c.by().label(), c.id(),
+                            data.version());
+                    emit(Wire.DATA_CHANGED, seq -> new Up.DataChanged(seq, "", c.op().label(), c.id(), c.heading(),
+                            c.text(), c.done(), c.position(), c.by().label(), c.against(), c.at()));
+                    return a;
+                }
+            }
+            LOG.info("data change refused: {} ({})", asked.op().label(), a.refused());
+            if (asked.by() == Asset.By.PERSON) {
+                status(a.refused());
+            }
+            return a;
+        }, why -> new SessionData.Applied(data, null, why));
     }
 
     /**
@@ -385,28 +461,30 @@ public final class Host implements AutoCloseable {
     }
 
     /**
-     * Run {@code change} on the assets' own thread, after those already asked for, and complete the future with what
-     * it came to. What goes wrong there is logged: nothing else would hear it, since the host's own output goes
-     * nowhere. A change that never runs, because the host closed first, is refused, so no tool waits on it.
+     * Run {@code change} on the session desk's thread, after those already asked for, and complete the future with
+     * what it came to. What goes wrong there is logged: nothing else would hear it, since the host's own output goes
+     * nowhere; the future is completed with {@code refused} saying why. A change that never runs, because the host
+     * closed first, is refused too, so nobody waits on it.
      */
-    private CompletableFuture<AssetDesk.Change> onAssetThread(Supplier<AssetDesk.Change> change) {
-        CompletableFuture<AssetDesk.Change> done = new CompletableFuture<>();
-        pending.add(done);
-        done.whenComplete((c, e) -> pending.remove(done));
+    private <T> CompletableFuture<T> onDesk(String what, Supplier<T> change, Function<String, T> refused) {
+        CompletableFuture<T> done = new CompletableFuture<>();
+        Runnable closing = () -> done.complete(refused.apply(CLOSING));
+        pending.add(closing);
+        done.whenComplete((c, e) -> pending.remove(closing));
         try {
-            assetWork.execute(() -> {
+            deskWork.execute(() -> {
                 try {
                     done.complete(change.get());
                 } catch (RuntimeException e) {
-                    LOG.warn("an asset change failed", e);
-                    String why = "The assets could not be changed: " + e.getMessage();
+                    LOG.warn("a change to the " + what + " failed", e);
+                    String why = "The " + what + " could not be changed: " + e.getMessage();
                     status(why);
-                    done.complete(AssetDesk.Change.refused(why, assets));
+                    done.complete(refused.apply(why));
                 }
             });
-        } catch (RejectedExecutionException closing) {
-            LOG.debug("an asset change came as the host closed; dropped");
-            done.complete(AssetDesk.Change.refused(CLOSING, assets));
+        } catch (RejectedExecutionException closed) {
+            LOG.debug("a change to the {} came as the host closed; dropped", what);
+            done.complete(refused.apply(CLOSING));
         }
         return done;
     }
@@ -460,9 +538,9 @@ public final class Host implements AutoCloseable {
     /** Every process ends, waiting for each, and the tools close. */
     @Override
     public void close() {
-        assetWork.shutdownNow();
-        for (CompletableFuture<AssetDesk.Change> p : List.copyOf(pending)) {
-            p.complete(AssetDesk.Change.refused(CLOSING, assets));
+        deskWork.shutdownNow();
+        for (Runnable refuse : List.copyOf(pending)) {
+            refuse.run();
         }
         List<Lane> all = new ArrayList<>(lanes.values());
         lanes.clear();

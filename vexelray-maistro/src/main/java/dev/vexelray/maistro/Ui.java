@@ -99,6 +99,7 @@ final class Ui {
         context.showTotals(doc.totals(), doc.strands().size());
         context.show(doc.mind().graph());
         context.show(doc.session().assets());
+        context.data().show(doc.session().data());
         map.show(doc.mind(), doc.shown());
         status.text(Landmarks.STATUS_AGENT, "agent: " + doc.activity());
         status.text(Landmarks.STATUS_MESSAGE, doc.status());

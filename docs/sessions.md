@@ -4,7 +4,7 @@ Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one proc
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
 icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
 conversation, and the notice of an ask with nobody attached; and slice 5, the assets as the person and the agent keep them, but for the folders' say over the mutating tools,
-which waits for those tools. The rest is not. It sits under [design.md](design.md), whose
+which waits for those tools; and slice 6a, the session data as the person keeps it. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -362,6 +362,26 @@ require:
    slice 2: `Assets.writable()`, the working folder and the folder assets, as where the mutating tools may write;
    until a tool writes, nothing would call it.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
+   Split in two:
+   *6a built 2026-11-29: the log, the host, and the lists in the window.* `data/` holds `Change` (an op and its
+   fields: add, edit, tick, remove and move an item; add, rename, remove and move a heading; who made it, the version
+   it was made against, and when), `SessionData` (the fold, the same code in the host and the window), `DataFile`
+   (`data.jsonl` in the session folder, one change a line, only appended to) and `DataCodec`. The fold of an empty log
+   is the five headings offered at first, so a session that changes none writes nothing. An id is the version that
+   made it (`i7`, `h12`). A heading is removed only once it is empty, by anyone, until there is an undo. A change of
+   anyone but the person is refused when what it touches was changed since its version by someone else; the person's
+   never is. `SessionState` carries the data, folded from `Up.DataChanged`; the window asks with `Down.ChangeData`;
+   the snapshot carries it whole, and a resume keeps it, since it is not in `conversation.json` but in its own log.
+   The host reads the log as it starts on its folder (a log it cannot read is not written to either), and makes each
+   change on the session desk, the thread the assets' changes are made on: applied, appended, then said. The first
+   change makes a conversation worth keeping, as an asset does. A refusal of the person's is said on the status line.
+   The context pane shows the lists after ASSETS (`DataPane`): each heading in the pane's section style with add,
+   rename and remove (disabled while it has items), each item with its tick (faint while not done), its text
+   (pressed, a field), "agent" when the agent added it, and remove; then a field for a new heading. Headings and
+   items are kept in step by key (`Keyed`), so a field being typed in survives a change elsewhere. Who made a change
+   is `Asset.By` for now. Moving by hand and undo are not in the window yet.
+   *6b, not built: the agent's side.* `data` and `change_data` on `maistro-session`, run without asking; the agent
+   told the data exists, and given it once when a strand is started again with `--resume`.
 7. **The fork**, and its measured cost.
 
 Then the rest of the tools foundation (agent-tools.md, slice 2 on), with a session meaning a host.

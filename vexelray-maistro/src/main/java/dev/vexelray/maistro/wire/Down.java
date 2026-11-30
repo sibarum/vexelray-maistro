@@ -129,4 +129,15 @@ public final class Down {
     @IntrabufMessage(name = "maistro.NoteAsset", id = 2016, compat = Compat.BACKWARD)
     public record NoteAsset(@Field(nonNull = true) String address, @Field(nonNull = true) String note) {
     }
+
+    /**
+     * Change the session's data (docs/sessions.md, <i>Session data</i>), as the person: {@code op} is a
+     * {@code data.Change.Op}'s label, and the other fields are that change's ({@code data.Change}), empty where
+     * it uses none. The host applies it ({@link Up.DataChanged}), or says on the status line why not.
+     */
+    @IntrabufMessage(name = "maistro.ChangeData", id = 2017, compat = Compat.BACKWARD)
+    public record ChangeData(@Field(nonNull = true) String op, @Field(nonNull = true) String id,
+                             @Field(nonNull = true) String heading, @Field(nonNull = true) String text, boolean done,
+                             int position) {
+    }
 }

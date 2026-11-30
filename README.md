@@ -368,6 +368,11 @@ the agent started with `--add-dir`). Stop the host (`TrayClick <id> stop`), then
 agent started has it started again with `--resume` before the next message ("starting strand main's Claude Code
 again" in the host's log).
 
+The session data is checked with `fake-claude.cmd`, `--host=local` and a home of its own. `data.txt` adds two tasks,
+ticks one, edits the other, renames a heading, removes an empty one, adds a heading and an item under it and removes
+that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back from the session folder's
+`data.jsonl`, which reads as the nine changes made.
+
 The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
 the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then
 answers a Bash ask with "Allow working in src/main", which lists that folder as yours. The next message starts the

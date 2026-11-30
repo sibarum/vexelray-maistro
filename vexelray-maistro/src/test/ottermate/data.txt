@@ -1,0 +1,50 @@
+await composer
+await status.host running
+settle
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+type Write the tests
+key ENTER
+await data.2.2.text Write the tests
+click data.2.1.tick
+settle
+click data.2.2.text
+settle
+key CTRL+A
+type Write the unit tests
+key ENTER
+await data.2.2.text Write the unit tests
+click data.4.rename
+settle
+key CTRL+A
+type Choices
+key ENTER
+await data.4.name Choices
+click data.5.remove
+settle
+click data.heading.field
+type Risks
+key ENTER
+await data.5.name Risks
+click data.5.add
+settle
+type The disk fills
+key ENTER
+await data.5.1.text The disk fills
+click data.5.1.remove
+settle
+tree
+shot target/data.png
+key CTRL+SHIFT+Q
+await status.host paused
+click host.resume
+await status.host running
+settle
+await data.2.2.text Write the unit tests
+await data.4.name Choices
+await data.5.name Risks
+tree
+shot target/data-resumed.png

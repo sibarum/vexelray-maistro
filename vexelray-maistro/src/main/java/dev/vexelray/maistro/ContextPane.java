@@ -49,6 +49,9 @@ final class ContextPane {
 
     private volatile Runnable branchAction = () -> { };
 
+    /** The session data's lists, after the assets. */
+    private final DataPane data;
+
     /** The ASSETS section's rows, one for each asset, rebuilt only when the list changes. */
     private final Node assetRows;
     private final Node assetsNone;
@@ -77,6 +80,7 @@ final class ContextPane {
         Node assetsSection = section("ASSETS", assetRows, assetsNone,
                 note("Add a folder, a file or a web address:"), addRow);
         gui.landmark(Landmarks.CONTEXT_ASSETS, assetsSection);
+        data = new DataPane(gui);
         focus = gui.text("").font(Type.UI).textSize(Type.BODY).textColor(gui.theme().color(Role.INK))
                 .wordWrap(true).width(Length.FILL);
         gui.landmark(Landmarks.CONTEXT_FOCUS, focus);
@@ -111,6 +115,7 @@ final class ContextPane {
                 .scroll(false, true)
                 .children(ConversationPane.header(gui, "CONTEXT STREAM"),
                         assetsSection,
+                        data.node(),
                         section("FOCUS", focus, links, this.branch),
                         sessionSection,
                         section("KV CACHE", note("Not connected yet.")),
@@ -124,6 +129,11 @@ final class ContextPane {
 
     Node node() {
         return root;
+    }
+
+    /** The session data's lists. */
+    DataPane data() {
+        return data;
     }
 
     /** Write the session's readouts. */

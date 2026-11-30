@@ -10,6 +10,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
+- [ ] Sessions, slice 6b ([sessions.md](sessions.md)): `data` and `change_data` on `maistro-session` for the main
+      agent, and the data given once to a strand started again with `--resume`.
+- [ ] Session data in the window: move an item or a heading by hand, and undo a change from the log (`data.jsonl`
+      keeps every one). Until undo, a heading is removed only once it is empty.
 - [ ] With agent-tools.md slice 2 (the journal): `Assets.writable()`, the working folder and the session's folder
       assets, as the only places the mutating tools write ([sessions.md](sessions.md), slice 5).
 - [ ] See a real Claude Code call `add_asset` and offer "Allow working in <dir>": the check plays both through

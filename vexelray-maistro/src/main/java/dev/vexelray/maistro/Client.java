@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.host.RemoteHost;
 import dev.vexelray.maistro.session.MapState;
 import dev.vexelray.maistro.session.Meta;
@@ -489,6 +490,32 @@ final class Client implements AutoCloseable {
     boolean noteAsset(String address, String note) {
         if (!down(Wire.NOTE_ASSET, new Down.NoteAsset(address, note.strip()))) {
             model.say(NO_HOST_FOR_ASSETS);
+            return false;
+        }
+        return true;
+    }
+
+    /** What the status line says when a change to the lists has no host to go to. */
+    static final String NO_HOST_FOR_DATA = "No session host is attached: the lists can change once one is.";
+
+    /**
+     * Make change {@code c} to the session's data (docs/sessions.md, <i>Session data</i>), as the person. The host
+     * applies it and every window shows it, or the status line says why not.
+     *
+     * @return whether it was sent: false, with a word on the status line, when it adds nothing or no host is attached
+     */
+    boolean changeData(Change c) {
+        if (c.op() == Change.Op.ADD_ITEM && c.text().isBlank()) {
+            model.say("Type the item to add.");
+            return false;
+        }
+        if (c.op() == Change.Op.ADD_HEADING && c.text().isBlank()) {
+            model.say("Type the new heading's name.");
+            return false;
+        }
+        if (!down(Wire.CHANGE_DATA, new Down.ChangeData(c.op().label(), c.id(), c.heading(), c.text().strip(),
+                c.done(), c.position()))) {
+            model.say(NO_HOST_FOR_DATA);
             return false;
         }
         return true;

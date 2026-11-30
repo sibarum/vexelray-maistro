@@ -1,0 +1,304 @@
+package dev.vexelray.maistro;
+
+import dev.vexelray.gui.core.Gui;
+import dev.vexelray.gui.core.Keyed;
+import dev.vexelray.gui.core.Node;
+import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
+import dev.vexelray.gui.core.layout.Length;
+import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.icons.Icon;
+import dev.vexelray.gui.widget.Button;
+import dev.vexelray.gui.widget.IconButton;
+import dev.vexelray.gui.widget.TextField;
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.SessionData;
+import sibarum.atchung.Subscription;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * The session's data in the context pane (docs/sessions.md, <i>Session data</i>): a section for each heading, its items
+ * under it, each editable in place, and a field for a new heading at the end.
+ *
+ * <p>The sections and the items are kept in step with the data by key ({@link Keyed}): a heading or an item that is
+ * still there keeps its node, changed in place, so a field being typed in is not lost to a change elsewhere, the
+ * agent's included. Every edit is a {@link Change} handed to {@link #onChange}'s sender, which says whether it went;
+ * nothing here changes the data itself: what the host applies comes back and is shown.
+ */
+final class DataPane {
+
+    private final Gui gui;
+    private final Node root;
+    private final Keyed<SessionData.Heading> sections;
+    private final Map<String, HeadingView> headings = new HashMap<>();
+    private final TextField headingField;
+    private volatile Predicate<Change> send = c -> false;
+    private SessionData shown;
+    /** How many headings, and how many items under each, the landmarks were last set for: the rest are cleared. */
+    private final List<Integer> marked = new ArrayList<>();
+
+    DataPane(Gui gui) {
+        this.gui = gui;
+        Node list = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH);
+        sections = list.keyed(SessionData.Heading::id, this::build);
+        headingField = new TextField(gui, "");
+        headingField.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE);
+        Presses.submitted(gui, headingField, text -> {
+            if (send.test(Change.addHeading(text, Change.END))) {
+                headingField.text("");
+            }
+        });
+        gui.landmark(Landmarks.DATA_HEADING_FIELD, headingField.node());
+        root = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH)
+                .padding(Type.TIGHT, Type.GUTTER)
+                .children(list, faint("Add a heading:"), headingField.node());
+        gui.landmark(Landmarks.CONTEXT_DATA, root);
+    }
+
+    Node node() {
+        return root;
+    }
+
+    /** Where each edit goes: true when it was sent, so a field it was typed in can be emptied. */
+    void onChange(Predicate<Change> sender) {
+        this.send = sender;
+    }
+
+    /** Bring the lists up to {@code data}. Called on every change to the model; does nothing unless the data changed. */
+    synchronized void show(SessionData data) {
+        if (data.equals(shown)) {
+            return;
+        }
+        shown = data;
+        sections.reconcile(data.headings(), (h, node) -> headings.get(h.id()).show(h));
+        mark(data);
+    }
+
+    /** Point each landmark at the heading or item now in its place, and clear those past the end. */
+    private void mark(SessionData data) {
+        List<SessionData.Heading> hs = data.headings();
+        for (int h = 0; h < Math.max(hs.size(), marked.size()); h++) {
+            int had = h < marked.size() ? marked.get(h) : -1;
+            if (h < hs.size()) {
+                headings.get(hs.get(h).id()).mark(h + 1, had);
+            } else {
+                clearHeading(h + 1, had);
+            }
+        }
+        marked.clear();
+        for (SessionData.Heading h : hs) {
+            marked.add(h.items().size());
+        }
+    }
+
+    private void clearHeading(int h, int items) {
+        for (String l : new String[] {Landmarks.data(h), Landmarks.dataName(h), Landmarks.dataRename(h), Landmarks.dataNameField(h),
+                Landmarks.dataRemove(h), Landmarks.dataAdd(h), Landmarks.dataField(h)}) {
+            gui.clearLandmark(l);
+        }
+        for (int i = 1; i <= items; i++) {
+            clearItem(h, i);
+        }
+    }
+
+    private void clearItem(int h, int i) {
+        for (String l : new String[] {Landmarks.dataItem(h, i), Landmarks.dataTick(h, i), Landmarks.dataText(h, i),
+                Landmarks.dataTextField(h, i), Landmarks.dataItemRemove(h, i)}) {
+            gui.clearLandmark(l);
+        }
+    }
+
+    /** A heading's node, made once for its id; a node made again for it (the old one gone) lets the old view go. */
+    private Node build(SessionData.Heading h) {
+        HeadingView old = headings.remove(h.id());
+        if (old != null) {
+            old.close();
+        }
+        HeadingView v = new HeadingView(h.id());
+        headings.put(h.id(), v);
+        return v.root;
+    }
+
+    // ------------------------------------------------------------------ a heading
+
+    private final class HeadingView {
+
+        final String id;
+        final Node root;
+        final Node name;
+        final IconButton rename;
+        final TextField nameField;
+        final IconButton remove;
+        final IconButton add;
+        final Node top;
+        final TextField field;
+        final Keyed<SessionData.Item> rows;
+        final Map<String, ItemView> items = new HashMap<>();
+        final List<Subscription> presses = new ArrayList<>();
+        SessionData.Heading now;
+
+        HeadingView(String id) {
+            this.id = id;
+            // Named as the pane's own sections are, so a heading reads as one and not as an item.
+            name = gui.text("").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM))
+                    .wordWrap(true).width(Length.grow(1f));
+            add = new IconButton(gui, Icon.PLUS, "Add an item").size(Type.TARGET, Type.ICON);
+            rename = new IconButton(gui, Icon.EDIT, "Rename").size(Type.TARGET, Type.ICON);
+            remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON);
+            nameField = new TextField(gui, "");
+            nameField.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
+            top = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                    .children(name, add.node(), rename.node(), remove.node());
+            Node list = gui.column().width(Length.FILL).alignItems(AlignItems.STRETCH);
+            rows = list.keyed(SessionData.Item::id, this::build);
+            field = new TextField(gui, "");
+            field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
+            presses.add(Presses.on(gui, rename, () -> {
+                nameField.text(now.name());
+                top.visible(false);
+                nameField.node().visible(true);
+                gui.focus(nameField.node());
+            }));
+            presses.add(Presses.submitted(gui, nameField, text -> {
+                nameField.node().visible(false);
+                top.visible(true);
+                if (!text.isBlank() && !text.strip().equals(now.name())) {
+                    send.test(Change.renameHeading(id, text));
+                }
+            }));
+            presses.add(Presses.on(gui, remove, () -> send.test(Change.removeHeading(id))));
+            presses.add(Presses.on(gui, add, () -> {
+                field.node().visible(true);
+                gui.focus(field.node());
+            }));
+            // Enter adds and leaves the field open for the next; Enter on nothing closes it.
+            presses.add(Presses.submitted(gui, field, text -> {
+                if (text.isBlank()) {
+                    field.node().visible(false);
+                } else if (send.test(Change.addItem(id, text))) {
+                    field.text("");
+                }
+            }));
+            root = gui.column().width(Length.FILL).alignItems(AlignItems.STRETCH)
+                    .children(top, nameField.node(), list, field.node());
+        }
+
+        void show(SessionData.Heading h) {
+            now = h;
+            name.text(h.name());
+            add.tip("Add an item to " + h.name());
+            rename.tip("Rename " + h.name());
+            // Kept in place while it cannot be used, so the icons beside it do not move as items come and go.
+            remove.enabled(h.items().isEmpty()).tip(h.items().isEmpty() ? "Take " + h.name() + " out"
+                    : "Take its items out first to remove " + h.name());
+            rows.reconcile(h.items(), (i, node) -> items.get(i.id()).show(i));
+        }
+
+        void mark(int h, int had) {
+            gui.landmark(Landmarks.data(h), root);
+            gui.landmark(Landmarks.dataName(h), name);
+            gui.landmark(Landmarks.dataRename(h), rename.node());
+            gui.landmark(Landmarks.dataNameField(h), nameField.node());
+            gui.landmark(Landmarks.dataRemove(h), remove.node());
+            gui.landmark(Landmarks.dataAdd(h), add.node());
+            gui.landmark(Landmarks.dataField(h), field.node());
+            List<SessionData.Item> is = now.items();
+            for (int i = 0; i < Math.max(is.size(), had); i++) {
+                if (i < is.size()) {
+                    items.get(is.get(i).id()).mark(h, i + 1);
+                } else {
+                    clearItem(h, i + 1);
+                }
+            }
+        }
+
+        private Node build(SessionData.Item i) {
+            ItemView old = items.remove(i.id());
+            if (old != null) {
+                old.close();
+            }
+            ItemView v = new ItemView(i.id());
+            items.put(i.id(), v);
+            return v.root;
+        }
+
+        void close() {
+            presses.forEach(Subscription::close);
+            items.values().forEach(ItemView::close);
+        }
+    }
+
+    // ------------------------------------------------------------------ an item
+
+    private final class ItemView {
+
+        final Node root;
+        final IconButton tick;
+        final Button text;
+        final TextField field;
+        final Node who;
+        final IconButton remove;
+        final List<Subscription> presses = new ArrayList<>();
+        SessionData.Item now;
+
+        ItemView(String id) {
+            tick = new IconButton(gui, Icon.CHECK, "Done").size(Type.TARGET, Type.ICON).toggle(true);
+            text = new Button(gui, "").kind(Button.Kind.GHOST);
+            field = new TextField(gui, "");
+            field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
+            who = gui.text("agent").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM));
+            remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON);
+            presses.add(Presses.on(gui, tick, () -> send.test(Change.tickItem(id, !now.done()))));
+            presses.add(Presses.on(gui, text, () -> {
+                field.text(now.text());
+                text.node().visible(false);
+                field.node().visible(true);
+                gui.focus(field.node());
+            }));
+            presses.add(Presses.submitted(gui, field, t -> {
+                field.node().visible(false);
+                text.node().visible(true);
+                if (!t.strip().equals(now.text())) {
+                    send.test(Change.editItem(id, t));
+                }
+            }));
+            presses.add(Presses.on(gui, remove, () -> send.test(Change.removeItem(id))));
+            Node words = gui.column().width(Length.grow(1f)).alignItems(AlignItems.STRETCH)
+                    .children(text.node(), field.node());
+            root = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                    .children(tick.node(), words, who, remove.node());
+        }
+
+        void show(SessionData.Item i) {
+            now = i;
+            // Not done, the tick is drawn faint, so a list reads at a glance as what is left and what is done.
+            tick.ink(i.done() ? Role.DIM : Role.FAINT);
+            tick.on(i.done()).tip(i.done() ? "Done: press to mark it not done" : "Press to mark it done");
+            text.label(i.text());
+            who.visible(i.by() == Asset.By.AGENT);
+            remove.tip("Take this item out");
+        }
+
+        void mark(int h, int i) {
+            gui.landmark(Landmarks.dataItem(h, i), root);
+            gui.landmark(Landmarks.dataTick(h, i), tick.node());
+            gui.landmark(Landmarks.dataText(h, i), text.node());
+            gui.landmark(Landmarks.dataTextField(h, i), field.node());
+            gui.landmark(Landmarks.dataItemRemove(h, i), remove.node());
+        }
+
+        void close() {
+            presses.forEach(Subscription::close);
+        }
+    }
+
+    private Node faint(String words) {
+        return gui.text(words).font(Type.UI).textSize(Type.CODE).textColor(gui.theme().color(Role.FAINT))
+                .wordWrap(true).width(Length.FILL);
+    }
+}

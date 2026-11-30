@@ -4,6 +4,7 @@ import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.agent.JsonException;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.archive.ConversationCodec;
+import dev.vexelray.maistro.data.DataCodec;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,7 +13,8 @@ import java.util.List;
  * A {@link SessionState} as JSON and back, live state and all: the snapshot a session host sends a window that
  * attaches ({@code Up.Snapshot}). Unlike a saved conversation ({@link ConversationCodec}, whose pieces it reuses), it
  * keeps what only a running session has: what each strand's agent is doing and whether it is mid-turn, a reply still
- * streaming, and an ask still waiting on an answer, with its offers and the ids an answer names. Written field by
+ * streaming, an ask still waiting on an answer, with its offers and the ids an answer names, and the session's data,
+ * which is kept in a log of its own. Written field by
  * field: nothing reflects.
  */
 public final class SessionCodec {
@@ -46,6 +48,7 @@ public final class SessionCodec {
                 .put("strands", new JsonValue.Arr(strands))
                 .put("map", ConversationCodec.map(s.map().graph(), s.map().positions(), s.map().turn()))
                 .put("assets", ConversationCodec.assets(s.assets()))
+                .put("data", DataCodec.data(s.data()))
                 .build()
                 .toJson();
     }
@@ -75,6 +78,7 @@ public final class SessionCodec {
         JsonValue m = v.get("map");
         return new SessionState(new Meta(id, v.get("title").asString(), v.get("started").asLong(0)), strands,
                 new MapState(ConversationCodec.graph(m), ConversationCodec.positions(m.get("positions")),
-                        (int) m.get("turn").asLong(0)), ConversationCodec.assets(v.get("assets")));
+                        (int) m.get("turn").asLong(0)), ConversationCodec.assets(v.get("assets")),
+                DataCodec.data(v.get("data")));
     }
 }

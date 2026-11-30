@@ -2,6 +2,7 @@ package dev.vexelray.maistro.session;
 
 import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.assets.Assets;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.map.MapGraph;
 
 import java.util.ArrayList;
@@ -19,8 +20,10 @@ import java.util.function.UnaryOperator;
  * @param strands the main strand, first, then each branch, in the order they were started
  * @param map     the main map
  * @param assets  what the session works on (docs/sessions.md, <i>Assets</i>)
+ * @param data    its lists: objectives, tasks and the rest (docs/sessions.md, <i>Session data</i>). Kept in a log of
+ *                its own, not in the saved conversation
  */
-public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets) {
+public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets, SessionData data) {
 
     /** The main strand's id. */
     public static final String MAIN = "main";
@@ -28,11 +31,17 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
     public SessionState {
         strands = List.copyOf(strands);
         assets = assets == null ? Assets.NONE : assets;
+        data = data == null ? SessionData.START : data;
+    }
+
+    /** A session whose data is as it starts. */
+    public SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets) {
+        this(meta, strands, map, assets, SessionData.START);
     }
 
     /** A session with no assets. */
     public SessionState(Meta meta, List<Strand> strands, MapState map) {
-        this(meta, strands, map, Assets.NONE);
+        this(meta, strands, map, Assets.NONE, SessionData.START);
     }
 
     /** A new conversation, started at {@code now}: nothing said, no map, no agent. */
@@ -41,7 +50,8 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
     }
 
     /**
-     * Conversation {@code c}, as it was saved. The agents are not running; each strand's next message starts its
+     * Conversation {@code c}, as it was saved, its data as it starts (the data is not in it, but in a log of its own).
+     * The agents are not running; each strand's next message starts its
      * agent with {@code --resume}. A message saved while it was held back is not held any more (nothing is keeping
      * it), so it loses that chip.
      */
@@ -72,11 +82,12 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
     }
 
     /**
-     * Whether there is anything to keep: something said in any strand, or an asset. A conversation with neither is not
-     * saved, so opening one and leaving leaves nothing behind; one set up with its assets before anything is said is.
+     * Whether there is anything to keep: something said in any strand, an asset, or a change to the data. A
+     * conversation with none is not saved, so opening one and leaving leaves nothing behind; one set up with its assets
+     * or its lists before anything is said is.
      */
     public boolean worthKeeping() {
-        if (!assets.isEmpty()) {
+        if (!assets.isEmpty() || data.changed()) {
             return true;
         }
         for (Strand s : strands) {
@@ -149,14 +160,14 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         for (Strand s : strands) {
             next.add(s.id().equals(id) ? change.apply(s) : s);
         }
-        return new SessionState(meta, next, map, assets);
+        return new SessionState(meta, next, map, assets, data);
     }
 
     /** Add a branch. */
     public SessionState withBranch(Strand branch) {
         List<Strand> next = new ArrayList<>(strands);
         next.add(branch);
-        return new SessionState(meta, next, map, assets);
+        return new SessionState(meta, next, map, assets, data);
     }
 
     /** Take branch {@code id} away, its staged map with it. Never the main strand. */
@@ -166,18 +177,22 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets
         }
         List<Strand> next = new ArrayList<>(strands);
         next.removeIf(s -> s.id().equals(id));
-        return new SessionState(meta, next, map, assets);
+        return new SessionState(meta, next, map, assets, data);
     }
 
     public SessionState withMap(UnaryOperator<MapState> change) {
-        return new SessionState(meta, strands, change.apply(map), assets);
+        return new SessionState(meta, strands, change.apply(map), assets, data);
     }
 
     public SessionState withAssets(UnaryOperator<Assets> change) {
-        return new SessionState(meta, strands, map, change.apply(assets));
+        return new SessionState(meta, strands, map, change.apply(assets), data);
+    }
+
+    public SessionState withData(UnaryOperator<SessionData> change) {
+        return new SessionState(meta, strands, map, assets, change.apply(data));
     }
 
     public SessionState withMeta(UnaryOperator<Meta> change) {
-        return new SessionState(change.apply(meta), strands, map, assets);
+        return new SessionState(change.apply(meta), strands, map, assets, data);
     }
 }

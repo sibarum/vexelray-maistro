@@ -39,6 +39,7 @@ final class Actions {
         ui.conversation().onStrands(client::show, this::merge, client::abandon);
         ui.context().onBranch(this::branch);
         ui.context().onAssets(this::addAsset, client::removeAsset, client::noteAsset);
+        ui.context().data().onChange(client::changeData);
         ui.conversation().onCheckAccount(this::checkAccount);
         ui.conversation().onSignIn(this::signIn, this::cancelSignIn);
         ui.conversation().onResumeHost(this::resumeHost);

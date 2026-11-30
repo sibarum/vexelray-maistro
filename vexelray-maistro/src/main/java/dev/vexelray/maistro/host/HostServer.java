@@ -3,6 +3,9 @@ package dev.vexelray.maistro.host;
 import dev.vexelray.maistro.archive.ConversationFiles;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetDesk;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.DataFile;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.session.MapState;
 import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionCodec;
@@ -106,11 +109,16 @@ public final class HostServer implements Events, SessionHost {
 
     /**
      * Carry on with the conversation saved in {@code folder}, if it has one: each strand's next message resumes its
-     * Claude Code session. Before the conduit starts, so no client sees the session before it.
+     * Claude Code session. Its data is read from its own log first, so the resume finds it there. Before the conduit
+     * starts, so no client sees the session before it.
      */
     private void load(Path folder) {
         if (folder == null) {
             return;
+        }
+        SessionData data = host.keepDataIn(DataFile.in(folder));
+        synchronized (this) {
+            state = state.withData(d -> data);
         }
         try {
             ConversationFiles.read(folder).ifPresent(json -> {
@@ -239,6 +247,10 @@ public final class HostServer implements Events, SessionHost {
         conduit.subscribe(Wire.ADD_ASSET, (m, ctx) -> host.addAsset(m.address(), m.note(), Asset.By.PERSON));
         conduit.subscribe(Wire.REMOVE_ASSET, (m, ctx) -> host.removeAsset(m.address()));
         conduit.subscribe(Wire.NOTE_ASSET, (m, ctx) -> host.noteAsset(m.address(), m.note()));
+        conduit.subscribe(Wire.CHANGE_DATA, (m, ctx) -> Change.Op.named(m.op()).ifPresentOrElse(
+                op -> host.changeData(new Change(op, m.id(), m.heading(), m.text(), m.done(), m.position(),
+                        Asset.By.PERSON, 0, 0)),
+                () -> host.status("This session host does not know how to " + m.op() + ".")));
         conduit.addPeerListener(new PeerListener() {
             @Override
             public void onConnected(PeerId peer) {
@@ -376,9 +388,10 @@ public final class HostServer implements Events, SessionHost {
         }
         // At rest, and as each message is said: a conversation still in its first turn is then on disk, so it is
         // listed (Ctrl+O), and a host that dies mid-turn leaves what was asked. An asset change is kept at once too:
-        // the person made it, and expects it to last.
+        // the person made it, and expects it to last. So is the first change to the data, which makes a conversation
+        // worth keeping though nothing is said; the data itself is in its own log.
         if (keeper != null && (!state.anyBusy() || type == Wire.HUMAN_SAID || type == Wire.ASSET_ADDED
-                || type == Wire.ASSET_REMOVED || type == Wire.ASSET_NOTED)) {
+                || type == Wire.ASSET_REMOVED || type == Wire.ASSET_NOTED || type == Wire.DATA_CHANGED)) {
             keeper.offer(state);
         }
         checkAsks();

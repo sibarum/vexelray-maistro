@@ -3,6 +3,7 @@ package dev.vexelray.maistro;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.host.Host;
 import dev.vexelray.maistro.host.HostServer;
@@ -326,6 +327,42 @@ class ConnectionTest {
         assertTrue(client.sync());
         assertEquals(List.of(real), model.doc().session().assets().folders());
         assertEquals(List.of(real), hosts.current().host().assets().folders());
+    }
+
+    @Test
+    void theListsAreTheHostsToKeepAndOutliveIt() throws Exception {
+        attached();
+        assertTrue(client.changeData(Change.addItem("tasks", "Fix the build")));
+        await(d -> d.session().data().heading("tasks").orElseThrow().items().size() == 1, "added");
+        String id = model.doc().session().data().heading("tasks").orElseThrow().items().getFirst().id();
+        assertTrue(client.changeData(Change.tickItem(id, true)));
+        assertTrue(client.changeData(Change.addHeading("Risks", Change.END)));
+        await(d -> d.session().data().version() == 3, "ticked, and a heading added");
+        assertTrue(model.doc().session().data().item(id).orElseThrow().done());
+        assertEquals("Risks", model.doc().session().data().headings().getLast().name());
+        assertEquals(hosts.current().state().data(), model.doc().session().data(), "the host has it too");
+
+        assertTrue(client.changeData(Change.removeHeading("tasks")));
+        await(d -> d.status().startsWith("Tasks still has 1 item"), "refused, saying why");
+        assertEquals(3, model.doc().session().data().version());
+
+        // Kept in its own log with nothing said, and read back by a new host.
+        assertTrue(client.stop());
+        await(d -> d.connection().isPaused(), "stopped");
+        assertTrue(client.resumeHost());
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals(3, model.doc().session().data().version());
+        assertTrue(model.doc().session().data().item(id).orElseThrow().done());
+        assertEquals(3, hosts.current().host().data().version());
+    }
+
+    @Test
+    void aListChangeWithNoHostSaysSo() {
+        assertFalse(client.changeData(Change.addItem("tasks", "x")));
+        assertEquals(Client.NO_HOST_FOR_DATA, model.doc().status());
+        assertFalse(client.changeData(Change.addItem("tasks", " ")));
+        assertEquals("Type the item to add.", model.doc().status());
     }
 
     @Test

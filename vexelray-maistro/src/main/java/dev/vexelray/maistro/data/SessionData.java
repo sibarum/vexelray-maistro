@@ -1,0 +1,375 @@
+package dev.vexelray.maistro.data;
+
+import dev.vexelray.maistro.assets.Asset;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * A session's data as it stands (docs/sessions.md, <i>Session data</i>): lists of short items, each under a heading,
+ * folded from the log of every change made to them ({@code data.jsonl}). The host and every window fold with this same
+ * code, so they agree on it by construction, as they do on the conversation.
+ *
+ * <h2>Versions, and whose change wins</h2>
+ *
+ * <p>The version is the number of changes applied. Each heading and item keeps the version that last changed it and
+ * who made that change. A change of the agent's (or, later, the fork's) is made against a version, and is refused when
+ * what it touches was changed since then by someone else: it never undoes what the person just did. The person's own
+ * changes are never refused for that, since the person sees the lists as they are: the person's edits win.
+ *
+ * @param headings the lists, in order
+ * @param version  how many changes have been applied
+ */
+public record SessionData(List<Heading> headings, long version) {
+
+    /** The most an item says, in characters: a line, not a document. */
+    public static final int ITEM_MAX = 500;
+
+    /** The most a heading's name says, in characters. */
+    public static final int NAME_MAX = 60;
+
+    /**
+     * The lists a session starts with, before anything is changed: offered, and each renamed or removed at will. They
+     * are the fold of an empty log, so a session that changes none writes nothing.
+     */
+    public static final SessionData START = new SessionData(List.of(
+            start("objectives", "Objectives"),
+            start("tasks", "Tasks"),
+            start("requirements", "Requirements"),
+            start("decisions", "Decisions"),
+            start("open-questions", "Open questions")), 0);
+
+    public SessionData {
+        headings = List.copyOf(headings);
+    }
+
+    private static Heading start(String id, String name) {
+        return new Heading(id, name, List.of(), 0, Asset.By.PERSON);
+    }
+
+    /**
+     * A list, under its heading.
+     *
+     * @param changed   the version that last renamed or moved it (0 for one of {@link #START}'s, untouched)
+     * @param changedBy who did
+     */
+    public record Heading(String id, String name, List<Item> items, long changed, Asset.By changedBy) {
+
+        public Heading {
+            items = List.copyOf(items);
+        }
+
+        Heading with(List<Item> next) {
+            return new Heading(id, name, next, changed, changedBy);
+        }
+
+        Heading touched(String newName, long version, Asset.By by) {
+            return new Heading(id, newName, items, version, by);
+        }
+    }
+
+    /**
+     * One item.
+     *
+     * @param by        who added it
+     * @param changed   the version that last changed it
+     * @param changedBy who did
+     */
+    public record Item(String id, String text, boolean done, Asset.By by, long changed, Asset.By changedBy) {
+
+        Item touched(String newText, boolean newDone, long version, Asset.By who) {
+            return new Item(id, newText, newDone, by, version, who);
+        }
+    }
+
+    /**
+     * What a change came to.
+     *
+     * @param data    the data after it; this data, unchanged, when it was refused
+     * @param change  the change as applied and kept, its id given and its text as kept; null when refused
+     * @param refused why not, in a sentence; empty when it was applied
+     */
+    public record Applied(SessionData data, Change change, String refused) {
+
+        public boolean ok() {
+            return refused.isEmpty();
+        }
+    }
+
+    /** The data the log {@code changes} folds to; a line that does not apply (a file edited by hand) is skipped. */
+    public static SessionData fold(List<Change> changes) {
+        SessionData d = START;
+        for (Change c : changes) {
+            d = d.apply(c).data();
+        }
+        return d;
+    }
+
+    /** Whether anything has been changed: a session whose data was changed is worth keeping. */
+    public boolean changed() {
+        return version > 0;
+    }
+
+    public Optional<Heading> heading(String id) {
+        for (Heading h : headings) {
+            if (h.id().equals(id)) {
+                return Optional.of(h);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The item {@code id}, and the heading it is under. */
+    public Optional<Item> item(String id) {
+        for (Heading h : headings) {
+            for (Item i : h.items()) {
+                if (i.id().equals(id)) {
+                    return Optional.of(i);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** {@code text} as an item or a name keeps it: one line, trimmed, at most {@code max} characters. */
+    public static String line(String text, int max) {
+        String one = text == null ? "" : text.strip().replaceAll("\\s*[\\r\\n]+\\s*", " ");
+        return one.length() > max ? one.substring(0, max).strip() : one;
+    }
+
+    // ------------------------------------------------------------------ applying a change
+
+    /** Apply {@code c}: the data after it and the change as kept, or why it was refused. */
+    public Applied apply(Change c) {
+        return c.op().apply(this, c, version + 1);
+    }
+
+    Applied addItem(Change c, long next) {
+        String text = line(c.text(), ITEM_MAX);
+        if (text.isEmpty()) {
+            return refuse("An item says something: its text is empty.");
+        }
+        Optional<Heading> under = heading(c.heading());
+        if (under.isEmpty()) {
+            return refuse(noHeading(c.heading()));
+        }
+        String id = c.id().isEmpty() ? "i" + next : c.id();
+        if (item(id).isPresent() || heading(id).isPresent()) {
+            return refuse("There is already something called " + id + ".");
+        }
+        Item made = new Item(id, text, false, c.by(), next, c.by());
+        List<Item> items = new ArrayList<>(under.get().items());
+        items.add(at(c.position(), items.size()), made);
+        return made(replace(under.get().with(items)), c.withId(id).withText(text));
+    }
+
+    Applied changeItem(Change c, long next) {
+        Optional<Item> found = item(c.id());
+        if (found.isEmpty()) {
+            return refuse(noItem(c.id()));
+        }
+        Item i = found.get();
+        String stale = stale(c, "item " + i.id(), i.changed(), i.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        Item after;
+        Change kept = c;
+        if (c.op() == Change.Op.EDIT_ITEM) {
+            String text = line(c.text(), ITEM_MAX);
+            if (text.isEmpty()) {
+                return refuse("An item says something: to take " + i.id() + " out, remove it.");
+            }
+            after = i.touched(text, i.done(), next, c.by());
+            kept = c.withText(text);
+        } else {
+            after = i.touched(i.text(), c.done(), next, c.by());
+        }
+        return made(replaceItem(after), kept);
+    }
+
+    Applied removeItem(Change c, long next) {
+        Optional<Item> found = item(c.id());
+        if (found.isEmpty()) {
+            return refuse(noItem(c.id()));
+        }
+        Item i = found.get();
+        String stale = stale(c, "item " + i.id(), i.changed(), i.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        List<Heading> after = new ArrayList<>();
+        for (Heading h : headings) {
+            List<Item> items = new ArrayList<>(h.items());
+            items.removeIf(x -> x.id().equals(i.id()));
+            after.add(h.with(items));
+        }
+        return made(after, c);
+    }
+
+    Applied moveItem(Change c, long next) {
+        Optional<Item> found = item(c.id());
+        if (found.isEmpty()) {
+            return refuse(noItem(c.id()));
+        }
+        if (heading(c.heading()).isEmpty()) {
+            return refuse(noHeading(c.heading()));
+        }
+        Item i = found.get();
+        String stale = stale(c, "item " + i.id(), i.changed(), i.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        Item moved = i.touched(i.text(), i.done(), next, c.by());
+        List<Heading> after = new ArrayList<>();
+        for (Heading h : headings) {
+            List<Item> items = new ArrayList<>(h.items());
+            items.removeIf(x -> x.id().equals(i.id()));
+            if (h.id().equals(c.heading())) {
+                items.add(at(c.position(), items.size()), moved);
+            }
+            after.add(h.with(items));
+        }
+        return made(after, c);
+    }
+
+    Applied addHeading(Change c, long next) {
+        String name = line(c.text(), NAME_MAX);
+        String clash = nameProblem(name, "");
+        if (!clash.isEmpty()) {
+            return refuse(clash);
+        }
+        String id = c.id().isEmpty() ? "h" + next : c.id();
+        if (item(id).isPresent() || heading(id).isPresent()) {
+            return refuse("There is already something called " + id + ".");
+        }
+        List<Heading> after = new ArrayList<>(headings);
+        after.add(at(c.position(), after.size()), new Heading(id, name, List.of(), next, c.by()));
+        return made(after, c.withId(id).withText(name));
+    }
+
+    Applied renameHeading(Change c, long next) {
+        Optional<Heading> found = heading(c.id());
+        if (found.isEmpty()) {
+            return refuse(noHeading(c.id()));
+        }
+        Heading h = found.get();
+        String stale = stale(c, "heading " + h.name(), h.changed(), h.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        String name = line(c.text(), NAME_MAX);
+        String clash = nameProblem(name, h.id());
+        if (!clash.isEmpty()) {
+            return refuse(clash);
+        }
+        return made(replace(h.touched(name, next, c.by())), c.withText(name));
+    }
+
+    Applied removeHeading(Change c, long next) {
+        Optional<Heading> found = heading(c.id());
+        if (found.isEmpty()) {
+            return refuse(noHeading(c.id()));
+        }
+        Heading h = found.get();
+        if (!h.items().isEmpty()) {
+            return refuse(h.name() + " still has " + h.items().size() + (h.items().size() == 1 ? " item" : " items")
+                    + ": take them out first.");
+        }
+        String stale = stale(c, "heading " + h.name(), h.changed(), h.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        List<Heading> after = new ArrayList<>(headings);
+        after.removeIf(x -> x.id().equals(h.id()));
+        return made(after, c);
+    }
+
+    Applied moveHeading(Change c, long next) {
+        Optional<Heading> found = heading(c.id());
+        if (found.isEmpty()) {
+            return refuse(noHeading(c.id()));
+        }
+        Heading h = found.get();
+        String stale = stale(c, "heading " + h.name(), h.changed(), h.changedBy());
+        if (!stale.isEmpty()) {
+            return refuse(stale);
+        }
+        List<Heading> after = new ArrayList<>(headings);
+        after.removeIf(x -> x.id().equals(h.id()));
+        after.add(at(c.position(), after.size()), h.touched(h.name(), next, c.by()));
+        return made(after, c);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /**
+     * Why {@code c} may not change {@code what}, last changed at {@code changed} by {@code changedBy}: someone else
+     * changed it after the version {@code c} was made against. Empty when it may; always for the person's own.
+     */
+    private static String stale(Change c, String what, long changed, Asset.By changedBy) {
+        if (c.by() == Asset.By.PERSON || changed <= c.against() || changedBy == c.by()) {
+            return "";
+        }
+        return "The " + changedBy.label() + " changed " + what + " at version " + changed + ", after version "
+                + c.against() + " this change was made against. Read the data again and decide afresh.";
+    }
+
+    private String nameProblem(String name, String self) {
+        if (name.isEmpty()) {
+            return "A heading has a name: it is empty.";
+        }
+        for (Heading h : headings) {
+            if (!h.id().equals(self) && h.name().toLowerCase(Locale.ROOT).equals(name.toLowerCase(Locale.ROOT))) {
+                return "There is already a heading called " + h.name() + ".";
+            }
+        }
+        return "";
+    }
+
+    private String noItem(String id) {
+        return "There is no item " + id + ".";
+    }
+
+    private String noHeading(String id) {
+        List<String> ids = new ArrayList<>();
+        for (Heading h : headings) {
+            ids.add(h.id());
+        }
+        return "There is no heading " + id + "; the headings are " + String.join(", ", ids) + ".";
+    }
+
+    private static int at(int position, int size) {
+        return position < 0 || position > size ? size : position;
+    }
+
+    private List<Heading> replace(Heading h) {
+        List<Heading> next = new ArrayList<>(headings.size());
+        for (Heading x : headings) {
+            next.add(x.id().equals(h.id()) ? h : x);
+        }
+        return next;
+    }
+
+    private List<Heading> replaceItem(Item i) {
+        List<Heading> next = new ArrayList<>(headings.size());
+        for (Heading h : headings) {
+            List<Item> items = new ArrayList<>(h.items().size());
+            for (Item x : h.items()) {
+                items.add(x.id().equals(i.id()) ? i : x);
+            }
+            next.add(h.with(items));
+        }
+        return next;
+    }
+
+    private Applied made(List<Heading> next, Change kept) {
+        return new Applied(new SessionData(next, version + 1), kept, "");
+    }
+
+    private Applied refuse(String why) {
+        return new Applied(this, null, why);
+    }
+}

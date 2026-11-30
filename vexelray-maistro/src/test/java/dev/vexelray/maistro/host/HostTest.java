@@ -4,6 +4,9 @@ import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetDesk;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.DataFile;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.tools.McpServer;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
@@ -321,5 +324,25 @@ class HostTest {
         AssetDesk.Change c = made(host.desk().add(home.toString(), "", Asset.By.AGENT));
         assertFalse(c.done());
         assertEquals(Host.CLOSING, c.said());
+    }
+
+    @Test
+    void aChangeToTheListsIsKeptInTheLogAndAPersonsRefusalIsOnTheStatusLine() throws Exception {
+        Path folder = java.nio.file.Files.createDirectories(home.resolve("session"));
+        assertEquals(SessionData.START, host.keepDataIn(DataFile.in(folder)));
+        SessionData.Applied a = host.changeData(Change.addItem("tasks", "Fix the build")).get(5, TimeUnit.SECONDS);
+        assertTrue(a.ok(), a.refused());
+        assertEquals("i1", of(Up.DataChanged.class).getFirst().id());
+        assertEquals("person", of(Up.DataChanged.class).getFirst().by());
+
+        SessionData.Applied agent = host.changeData(Change.removeHeading("tasks").madeBy(Asset.By.AGENT, 1, 0))
+                .get(5, TimeUnit.SECONDS);
+        assertFalse(agent.ok());
+        assertTrue(of(Up.Status.class).isEmpty(), "the agent reads its refusal in its tool's answer");
+        host.changeData(Change.removeHeading("tasks")).get(5, TimeUnit.SECONDS);
+        assertEquals(1, of(Up.Status.class).size(), "the person reads it on the status line");
+
+        assertEquals(1, DataFile.in(folder).read().size(), "only what was applied is kept");
+        assertEquals(host.data(), SessionData.fold(DataFile.in(folder).read()));
     }
 }

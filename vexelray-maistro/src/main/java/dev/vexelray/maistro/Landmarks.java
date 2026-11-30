@@ -122,6 +122,71 @@ final class Landmarks {
         return "asset." + n + ".notefield";
     }
 
+    /** The session data's lists in the context pane, each heading a section of its own. */
+    static final String CONTEXT_DATA = "context.data";
+    /** The field a new heading's name is typed into: Enter adds it. */
+    static final String DATA_HEADING_FIELD = "data.heading.field";
+
+    /** The {@code h}th heading's section, from 1: {@code find @data.2} shows its name and items. */
+    static String data(int h) {
+        return "data." + h;
+    }
+
+    /** The {@code h}th heading's name. */
+    static String dataName(int h) {
+        return "data." + h + ".name";
+    }
+
+    /** The button that turns the {@code h}th heading's name into {@link #dataNameField}. */
+    static String dataRename(int h) {
+        return "data." + h + ".rename";
+    }
+
+    /** The field the {@code h}th heading is renamed in: Enter keeps it. */
+    static String dataNameField(int h) {
+        return "data." + h + ".namefield";
+    }
+
+    /** The button taking the {@code h}th heading out: enabled only while it has no items. */
+    static String dataRemove(int h) {
+        return "data." + h + ".remove";
+    }
+
+    /** The button beside the {@code h}th heading that opens {@link #dataField}. */
+    static String dataAdd(int h) {
+        return "data." + h + ".add";
+    }
+
+    /** The field an item is typed into under the {@code h}th heading: Enter adds it, and the field stays for the next. */
+    static String dataField(int h) {
+        return "data." + h + ".field";
+    }
+
+    /** The {@code i}th item of the {@code h}th heading, both from 1. */
+    static String dataItem(int h, int i) {
+        return "data." + h + "." + i;
+    }
+
+    /** The {@code i}th item's tick: on when it is done. */
+    static String dataTick(int h, int i) {
+        return dataItem(h, i) + ".tick";
+    }
+
+    /** The {@code i}th item's text, a button that turns into {@link #dataTextField}. */
+    static String dataText(int h, int i) {
+        return dataItem(h, i) + ".text";
+    }
+
+    /** The field the {@code i}th item is changed in: Enter keeps it. */
+    static String dataTextField(int h, int i) {
+        return dataItem(h, i) + ".textfield";
+    }
+
+    /** The button taking the {@code i}th item out. */
+    static String dataItemRemove(int h, int i) {
+        return dataItem(h, i) + ".remove";
+    }
+
     /**
      * The card over the transcript while Claude Code is not signed in, signing in, or not found; unshown otherwise. Its
      * title says which, and {@code signin.detail} what the CLI said when a sign-in failed. Signed out,

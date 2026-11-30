@@ -1,6 +1,8 @@
 package dev.vexelray.maistro.session;
 
 import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.chat.Transcript;
 import dev.vexelray.maistro.chat.Turn;
@@ -82,6 +84,7 @@ public final class SessionFold {
                 e.address(), e.note(), Asset.By.named(e.by()), e.added()))));
         s.on(Wire.ASSET_REMOVED, (st, e) -> st.withAssets(a -> a.without(e.address())));
         s.on(Wire.ASSET_NOTED, (st, e) -> st.withAssets(a -> a.noted(e.address(), e.note())));
+        s.on(Wire.DATA_CHANGED, SessionFold::dataChanged);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -329,10 +332,32 @@ public final class SessionFold {
     /** The conversation became the saved one the event carries; unchanged if it does not read. */
     public static SessionState resumed(SessionState st, Up.Resumed e) {
         try {
-            return SessionState.resumed(ConversationCodec.decode(e.conversation()));
+            // The data is not in the conversation but in its own log, which the same host keeps: it carries over.
+            SessionData data = st.data();
+            return SessionState.resumed(ConversationCodec.decode(e.conversation())).withData(d -> data);
         } catch (IllegalArgumentException x) {
             return st;
         }
+    }
+
+    /**
+     * A change was made to the session's data, as the host applied it: applied here the same way. One that does not
+     * apply here (it cannot, folded from the same changes in the same order) is dropped, and said in the log.
+     */
+    public static SessionState dataChanged(SessionState st, Up.DataChanged e) {
+        Optional<Change.Op> op = Change.Op.named(e.op());
+        if (op.isEmpty()) {
+            LOG.warn("a data change of a kind this build does not know: {}", e.op());
+            return st;
+        }
+        Change c = new Change(op.get(), e.id(), e.heading(), e.text(), e.done(), e.position(),
+                Asset.By.named(e.by()), e.against(), e.at());
+        SessionData.Applied a = st.data().apply(c);
+        if (!a.ok()) {
+            LOG.warn("the host's data change did not apply here: {}", a.refused());
+            return st;
+        }
+        return st.withData(d -> a.data());
     }
 
     /** What a strand that was working is told when the session is stopped under it. */

@@ -39,6 +39,7 @@ class WireTest {
         roundTrips(Wire.ADD_ASSET, new Down.AddAsset("C:/work/lib", "the shared library"));
         roundTrips(Wire.REMOVE_ASSET, new Down.RemoveAsset("C:/work/lib"));
         roundTrips(Wire.NOTE_ASSET, new Down.NoteAsset("C:/work/lib", ""));
+        roundTrips(Wire.CHANGE_DATA, new Down.ChangeData("add_item", "", "tasks", "Fix the build", false, -1));
     }
 
     @Test
@@ -70,6 +71,7 @@ class WireTest {
         roundTrips(Wire.ASSET_ADDED, new Up.AssetAdded(22, "", "folder", "C:/work/lib", "the library", "person", 5L));
         roundTrips(Wire.ASSET_REMOVED, new Up.AssetRemoved(23, "", "C:/work/lib"));
         roundTrips(Wire.ASSET_NOTED, new Up.AssetNoted(24, "", "https://example.com", "docs"));
+        roundTrips(Wire.DATA_CHANGED, new Up.DataChanged(25, "", "tick_item", "i3", "", "", true, -1, "agent", 2L, 9L));
     }
 
     @Test
@@ -79,7 +81,7 @@ class WireTest {
             assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
             assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
         }
-        assertEquals(41, ids.size(), "16 down and 25 up");
+        assertEquals(43, ids.size(), "17 down and 26 up");
         Wire.registry();
     }
 }

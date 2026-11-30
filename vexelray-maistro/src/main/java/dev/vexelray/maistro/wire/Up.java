@@ -215,4 +215,15 @@ public final class Up {
     public record AssetNoted(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String address,
                              @Field(nonNull = true) String note) implements Event {
     }
+
+    /**
+     * A change was made to the session's data: the change as it was applied and kept, a line of {@code data.jsonl}
+     * ({@code data.Change}), which every client folds as the host did.
+     */
+    @IntrabufMessage(name = "maistro.DataChanged", id = 2126, compat = Compat.BACKWARD)
+    public record DataChanged(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String op,
+                              @Field(nonNull = true) String id, @Field(nonNull = true) String heading,
+                              @Field(nonNull = true) String text, boolean done, int position,
+                              @Field(nonNull = true) String by, long against, long at) implements Event {
+    }
 }

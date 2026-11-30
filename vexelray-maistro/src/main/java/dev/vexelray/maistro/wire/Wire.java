@@ -41,6 +41,8 @@ public final class Wire {
             MessageType.of(Down_RemoveAssetIntrabuf.CODEC, Down.RemoveAsset.class);
     public static final MessageType<Down.NoteAsset> NOTE_ASSET =
             MessageType.of(Down_NoteAssetIntrabuf.CODEC, Down.NoteAsset.class);
+    public static final MessageType<Down.ChangeData> CHANGE_DATA =
+            MessageType.of(Down_ChangeDataIntrabuf.CODEC, Down.ChangeData.class);
 
     // ---- up
 
@@ -88,14 +90,17 @@ public final class Wire {
             MessageType.of(Up_AssetRemovedIntrabuf.CODEC, Up.AssetRemoved.class);
     public static final MessageType<Up.AssetNoted> ASSET_NOTED =
             MessageType.of(Up_AssetNotedIntrabuf.CODEC, Up.AssetNoted.class);
+    public static final MessageType<Up.DataChanged> DATA_CHANGED =
+            MessageType.of(Up_DataChangedIntrabuf.CODEC, Up.DataChanged.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
-            RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET,
+            RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET, CHANGE_DATA,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
-            ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED);
+            ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED,
+            DATA_CHANGED);
 
     // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
 
