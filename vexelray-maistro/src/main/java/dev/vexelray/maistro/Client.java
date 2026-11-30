@@ -306,7 +306,7 @@ final class Client implements AutoCloseable {
         }
         SessionState s = d.session();
         synchronized (this) {
-            resumeWith = s.saidAnything() ? ConversationCodec.encode(s.saved(System.currentTimeMillis())) : null;
+            resumeWith = s.worthKeeping() ? ConversationCodec.encode(s.saved(System.currentTimeMillis())) : null;
         }
         model.say("Starting a session host…");
         open(s.meta().id());
@@ -453,6 +453,45 @@ final class Client implements AutoCloseable {
     void answerAlways(long turn, int n) {
         String strand = model.doc().shown().id();
         asking(turn).ifPresent(t -> down(Wire.ANSWER_ALWAYS, new Down.AnswerAlways(strand, t.askId(), n)));
+    }
+
+    /** What the status line says when an asset change has no host to go to. */
+    static final String NO_HOST_FOR_ASSETS = "No session host is attached: the assets can change once one is.";
+
+    /**
+     * Add {@code address} to the session's assets (docs/sessions.md, <i>Assets</i>), with no note. The host checks it
+     * against its disk, and lists it or says why not.
+     *
+     * @return whether it was sent: false, with a word on the status line, when it is empty or no host is attached
+     */
+    boolean addAsset(String address) {
+        if (address.isBlank()) {
+            model.say("Type a folder, a file or a web address to add.");
+            return false;
+        }
+        if (!down(Wire.ADD_ASSET, new Down.AddAsset(address.strip(), ""))) {
+            model.say(NO_HOST_FOR_ASSETS);
+            return false;
+        }
+        return true;
+    }
+
+    /** Take the asset at {@code address} out of the session's assets. Whether it was sent. */
+    boolean removeAsset(String address) {
+        if (!down(Wire.REMOVE_ASSET, new Down.RemoveAsset(address))) {
+            model.say(NO_HOST_FOR_ASSETS);
+            return false;
+        }
+        return true;
+    }
+
+    /** The asset at {@code address} says {@code note} now; empty for none. Whether it was sent. */
+    boolean noteAsset(String address, String note) {
+        if (!down(Wire.NOTE_ASSET, new Down.NoteAsset(address, note.strip()))) {
+            model.say(NO_HOST_FOR_ASSETS);
+            return false;
+        }
+        return true;
     }
 
     /**

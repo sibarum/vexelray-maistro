@@ -135,6 +135,21 @@ public final class AgentSession implements AutoCloseable {
             return withExtraArgs(args);
         }
 
+        /**
+         * Let the agent work in each of {@code folders} as in its working folder ({@code --add-dir}, once for each, so
+         * a folder's name never reads as an option's next value). None adds nothing.
+         */
+        public Options withAddedFolders(List<String> folders) {
+            if (folders.isEmpty()) {
+                return this;
+            }
+            List<String> args = new ArrayList<>(extraArgs);
+            for (String f : folders) {
+                args.addAll(List.of("--add-dir", f));
+            }
+            return withExtraArgs(args);
+        }
+
         public Options withExtraArgs(List<String> args) {
             return new Options(executable, workingDirectory, model, permissionMode, appendSystemPrompt,
                     resumeSessionId, args, environment, scrubHostVariables);

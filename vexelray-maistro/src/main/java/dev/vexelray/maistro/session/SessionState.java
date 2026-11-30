@@ -1,6 +1,7 @@
 package dev.vexelray.maistro.session;
 
 import dev.vexelray.maistro.archive.Conversation;
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.map.MapGraph;
 
 import java.util.ArrayList;
@@ -17,14 +18,21 @@ import java.util.function.UnaryOperator;
  * @param meta    which conversation this is: its id, title and when it started
  * @param strands the main strand, first, then each branch, in the order they were started
  * @param map     the main map
+ * @param assets  what the session works on (docs/sessions.md, <i>Assets</i>)
  */
-public record SessionState(Meta meta, List<Strand> strands, MapState map) {
+public record SessionState(Meta meta, List<Strand> strands, MapState map, Assets assets) {
 
     /** The main strand's id. */
     public static final String MAIN = "main";
 
     public SessionState {
         strands = List.copyOf(strands);
+        assets = assets == null ? Assets.NONE : assets;
+    }
+
+    /** A session with no assets. */
+    public SessionState(Meta meta, List<Strand> strands, MapState map) {
+        this(meta, strands, map, Assets.NONE);
     }
 
     /** A new conversation, started at {@code now}: nothing said, no map, no agent. */
@@ -46,7 +54,7 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map) {
                     false, AgentInfo.of(b.agent()), b.graph(), List.of()));
         }
         return new SessionState(new Meta(c.id(), c.title(), c.started()), next,
-                new MapState(c.graph(), c.positions(), c.mindTurn()));
+                new MapState(c.graph(), c.positions(), c.mindTurn()), c.assets());
     }
 
     /** As it is saved at {@code savedAt}: what is still streaming loads as finished, an open ask as lapsed. */
@@ -60,11 +68,17 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map) {
         }
         Strand main = main();
         return new Conversation(meta.id(), meta.title(), meta.started(), savedAt, main.agent().saved(),
-                main.transcript(), map.graph(), map.positions(), map.turn(), branches, main.news());
+                main.transcript(), map.graph(), map.positions(), map.turn(), branches, main.news(), assets);
     }
 
-    /** Whether anything has been said in any strand: a conversation with nothing said is not saved. */
-    public boolean saidAnything() {
+    /**
+     * Whether there is anything to keep: something said in any strand, or an asset. A conversation with neither is not
+     * saved, so opening one and leaving leaves nothing behind; one set up with its assets before anything is said is.
+     */
+    public boolean worthKeeping() {
+        if (!assets.isEmpty()) {
+            return true;
+        }
         for (Strand s : strands) {
             if (s.transcript().size() > 0) {
                 return true;
@@ -135,14 +149,14 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map) {
         for (Strand s : strands) {
             next.add(s.id().equals(id) ? change.apply(s) : s);
         }
-        return new SessionState(meta, next, map);
+        return new SessionState(meta, next, map, assets);
     }
 
     /** Add a branch. */
     public SessionState withBranch(Strand branch) {
         List<Strand> next = new ArrayList<>(strands);
         next.add(branch);
-        return new SessionState(meta, next, map);
+        return new SessionState(meta, next, map, assets);
     }
 
     /** Take branch {@code id} away, its staged map with it. Never the main strand. */
@@ -152,14 +166,18 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map) {
         }
         List<Strand> next = new ArrayList<>(strands);
         next.removeIf(s -> s.id().equals(id));
-        return new SessionState(meta, next, map);
+        return new SessionState(meta, next, map, assets);
     }
 
     public SessionState withMap(UnaryOperator<MapState> change) {
-        return new SessionState(meta, strands, change.apply(map));
+        return new SessionState(meta, strands, change.apply(map), assets);
+    }
+
+    public SessionState withAssets(UnaryOperator<Assets> change) {
+        return new SessionState(meta, strands, map, change.apply(assets));
     }
 
     public SessionState withMeta(UnaryOperator<Meta> change) {
-        return new SessionState(change.apply(meta), strands, map);
+        return new SessionState(change.apply(meta), strands, map, assets);
     }
 }

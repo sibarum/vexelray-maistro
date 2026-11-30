@@ -2,6 +2,7 @@ package dev.vexelray.maistro;
 
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
+import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.host.Host;
 import dev.vexelray.maistro.host.HostServer;
@@ -290,6 +291,48 @@ class ConnectionTest {
         assertTrue(client.awaitAttached());
         Thread.sleep(50);
         assertEquals(1, told.size(), "the same ask is told of once");
+    }
+
+    @Test
+    void theAssetsAreTheHostsToCheckAndOutliveIt() throws Exception {
+        attached();
+        Path lib = java.nio.file.Files.createDirectories(home.resolve("lib"));
+        String real = lib.toRealPath().toString();
+
+        assertTrue(client.addAsset(lib.toString()));
+        await(d -> d.session().assets().find(real).isPresent(), "listed as the host found it");
+        assertEquals(Asset.Kind.FOLDER, model.doc().session().assets().find(real).orElseThrow().kind());
+        assertEquals(Asset.By.PERSON, model.doc().session().assets().find(real).orElseThrow().by());
+
+        assertTrue(client.addAsset(home.resolve("no-such").toString()));
+        await(d -> d.status().startsWith("There is nothing at"), "refused, saying why");
+        assertEquals(1, model.doc().session().assets().entries().size());
+
+        assertTrue(client.addAsset("https://docs.example.com"));
+        assertTrue(client.noteAsset(real, "the shared library"));
+        await(d -> d.session().assets().entries().size() == 2
+                && d.session().assets().find(real).orElseThrow().note().equals("the shared library"), "noted");
+        assertEquals(hosts.current().state().assets(), model.doc().session().assets(), "the host has it too");
+        assertTrue(client.removeAsset("https://docs.example.com"));
+        await(d -> d.session().assets().entries().size() == 1, "taken out");
+        assertTrue(hosts.current().host().assets().find(real).isPresent(), "what a strand would be started with");
+
+        // Kept with nothing said yet, and carried on by a new host.
+        assertTrue(client.stop());
+        await(d -> d.connection().isPaused(), "stopped");
+        assertTrue(client.resumeHost());
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals(List.of(real), model.doc().session().assets().folders());
+        assertEquals(List.of(real), hosts.current().host().assets().folders());
+    }
+
+    @Test
+    void anAssetChangeWithNoHostSaysSo() {
+        assertFalse(client.addAsset("C:/x"));
+        assertEquals(Client.NO_HOST_FOR_ASSETS, model.doc().status());
+        assertFalse(client.addAsset("  "));
+        assertEquals("Type a folder, a file or a web address to add.", model.doc().status());
     }
 
     @Test

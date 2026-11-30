@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.archive;
 
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.chat.Transcript;
 import dev.vexelray.maistro.map.Layout;
 import dev.vexelray.maistro.map.MapGraph;
@@ -26,15 +27,24 @@ import java.util.Map;
  * @param mindTurn  how many times the human had spoken, the turn the map's nodes are stamped against
  * @param branches  the branches still open, each with its own transcript, agent and staged map
  * @param news      what the main agent is still to be told: branches merged since it last spoke
+ * @param assets    what the session works on (docs/sessions.md, <i>Assets</i>)
  */
 public record Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
                            MapGraph graph, Map<String, Layout.Point> positions, int mindTurn,
-                           List<Branch> branches, List<String> news) {
+                           List<Branch> branches, List<String> news, Assets assets) {
 
     /** A conversation with no branches. */
     public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
                         MapGraph graph, Map<String, Layout.Point> positions, int mindTurn) {
-        this(id, title, started, saved, agent, transcript, graph, positions, mindTurn, List.of(), List.of());
+        this(id, title, started, saved, agent, transcript, graph, positions, mindTurn, List.of(), List.of(),
+                Assets.NONE);
+    }
+
+    /** A conversation with no assets. */
+    public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
+                        MapGraph graph, Map<String, Layout.Point> positions, int mindTurn, List<Branch> branches,
+                        List<String> news) {
+        this(id, title, started, saved, agent, transcript, graph, positions, mindTurn, branches, news, Assets.NONE);
     }
 
     /**
@@ -85,6 +95,7 @@ public record Conversation(String id, String title, long started, long saved, Ag
         positions = positions == null ? Map.of() : Map.copyOf(positions);
         branches = branches == null ? List.of() : List.copyOf(branches);
         news = news == null ? List.of() : List.copyOf(news);
+        assets = assets == null ? Assets.NONE : assets;
     }
 
     /** The longest title a list shows. */

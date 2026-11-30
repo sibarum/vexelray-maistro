@@ -5,17 +5,26 @@ import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
 import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.AssetCheck;
+import dev.vexelray.maistro.assets.Assets;
+import dev.vexelray.maistro.spi.FileNames;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
 import dev.vexelray.maistro.wire.Wire;
 import sibarum.elektro.queue.message.MessageType;
+import sibarum.probe.Log;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongFunction;
 
@@ -39,6 +48,8 @@ import java.util.function.LongFunction;
  * has folded, so it can say no at once; the host's word is the one that counts.
  */
 public final class Host implements AutoCloseable {
+
+    private static final Log LOG = Log.of("vexelray-maistro.host");
 
     /** Appended to Claude Code's system prompt: where it is running, and what is around it. */
     public static final String CONTEXT = """
@@ -73,6 +84,17 @@ public final class Host implements AutoCloseable {
     private final AtomicInteger branches = new AtomicInteger(1);
     /** Whether a message said now is kept back for sign-in; until a client says, it is. */
     private volatile boolean holds = true;
+    /** The session's assets, as the events this host made say them. Written under {@link #assetsLock}. */
+    private volatile Assets assets = Assets.NONE;
+    /** Held while an asset change is checked and said, so two changes are said in the order they were made. */
+    private final Object assetsLock = new Object();
+    /**
+     * Where asset changes are checked against the disk, one at a time and in order: a path on a server that has gone
+     * can take a long time to answer, and the commands after it must not wait on it.
+     */
+    private final ExecutorService assetWork =
+            Executors.newSingleThreadExecutor(Thread.ofVirtual().name("maistro-assets").factory());
+    private final AssetCheck check;
 
     /**
      * @param work where processes are started, written to and ended: never the thread commands arrive on
@@ -82,6 +104,13 @@ public final class Host implements AutoCloseable {
         this.toolset = toolset;
         this.events = events;
         this.work = work;
+        this.check = new AssetCheck(FileNames.current(),
+                (launch.cwd().isBlank() ? Path.of("") : Path.of(launch.cwd())).toAbsolutePath().normalize());
+    }
+
+    /** The session's assets, as this host last said them: what a strand's process is started with. */
+    public Assets assets() {
+        return assets;
     }
 
     Launch launch() {
@@ -212,6 +241,9 @@ public final class Host implements AutoCloseable {
             return;
         }
         retireAll();
+        synchronized (assetsLock) {
+            assets = c.assets();
+        }
         lane(MAIN).resumeFrom(c.agent().sessionId());
         int highest = 0;
         for (Conversation.Branch b : c.branches()) {
@@ -220,6 +252,91 @@ public final class Host implements AutoCloseable {
         }
         branches.set(highest + 1);
         events.startOver(Wire.RESUMED, seq -> new Up.Resumed(seq, "", json));
+    }
+
+    /**
+     * Add {@code given} to the assets, saying {@code note} (docs/sessions.md, <i>Assets</i>): checked against the disk
+     * on a thread of its own, then listed as what it was found to be, or refused in the status line. One already
+     * listed keeps who added it and when, and takes {@code note} unless it is empty. Returns at once.
+     */
+    public void addAsset(String given, String note, Asset.By by) {
+        onAssetThread(() -> {
+            AssetCheck.Found f = check.check(given);
+            if (!f.ok()) {
+                LOG.info("not an asset: {} ({})", given, f.problem());
+                status(f.problem());
+                return;
+            }
+            synchronized (assetsLock) {
+                Asset a = assets.find(f.address())
+                        .map(old -> note.isBlank() ? old : old.withNote(note))
+                        .orElseGet(() -> new Asset(f.kind(), f.address(), note, by, System.currentTimeMillis()));
+                assets = assets.with(a);
+                LOG.info("asset listed: {} {}", a.kind().label(), a.address());
+                emit(Wire.ASSET_ADDED, seq -> new Up.AssetAdded(seq, "", a.kind().label(), a.address(), a.note(),
+                        a.by().label(), a.added()));
+            }
+            assetsChanged();
+        });
+    }
+
+    /** Take the asset at {@code address} out of the list; nothing if none is there. In order with the others. */
+    public void removeAsset(String address) {
+        onAssetThread(() -> {
+            synchronized (assetsLock) {
+                if (assets.find(address).isEmpty()) {
+                    return;
+                }
+                assets = assets.without(address);
+                LOG.info("asset taken out: {}", address);
+                emit(Wire.ASSET_REMOVED, seq -> new Up.AssetRemoved(seq, "", address));
+            }
+            assetsChanged();
+        });
+    }
+
+    /** The asset at {@code address} says {@code note} now; nothing if none is there. In order with the others. */
+    public void noteAsset(String address, String note) {
+        onAssetThread(() -> {
+            String n = Asset.note(note);
+            synchronized (assetsLock) {
+                Optional<Asset> a = assets.find(address);
+                if (a.isEmpty() || a.get().note().equals(n)) {
+                    LOG.debug("no note to change at {}", address);
+                    return;
+                }
+                assets = assets.noted(address, n);
+                LOG.info("asset noted: {}", address);
+                emit(Wire.ASSET_NOTED, seq -> new Up.AssetNoted(seq, "", address, n));
+            }
+            assetsChanged();
+        });
+    }
+
+    /**
+     * Run {@code change} on the assets' own thread, after those already asked for. What goes wrong there is logged:
+     * nothing else would hear it, since the host's own output goes nowhere.
+     */
+    private void onAssetThread(Runnable change) {
+        try {
+            assetWork.execute(() -> {
+                try {
+                    change.run();
+                } catch (RuntimeException e) {
+                    LOG.warn("an asset change failed", e);
+                    status("The assets could not be changed: " + e.getMessage());
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            LOG.debug("an asset change came as the host closed; dropped");
+        }
+    }
+
+    /** Every strand's process is given the new list before its next message. */
+    private void assetsChanged() {
+        for (Lane l : lanes.values()) {
+            l.assetsChanged();
+        }
     }
 
     private static int number(String branch) {
@@ -264,6 +381,7 @@ public final class Host implements AutoCloseable {
     /** Every process ends, waiting for each, and the tools close. */
     @Override
     public void close() {
+        assetWork.shutdownNow();
         List<Lane> all = new ArrayList<>(lanes.values());
         lanes.clear();
         for (Lane l : all) {

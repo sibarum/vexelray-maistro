@@ -35,6 +35,12 @@ public final class Wire {
             MessageType.of(Down_AbandonIntrabuf.CODEC, Down.Abandon.class);
     public static final MessageType<Down.Resume> RESUME = MessageType.of(Down_ResumeIntrabuf.CODEC, Down.Resume.class);
     public static final MessageType<Down.Stop> STOP = MessageType.of(Down_StopIntrabuf.CODEC, Down.Stop.class);
+    public static final MessageType<Down.AddAsset> ADD_ASSET =
+            MessageType.of(Down_AddAssetIntrabuf.CODEC, Down.AddAsset.class);
+    public static final MessageType<Down.RemoveAsset> REMOVE_ASSET =
+            MessageType.of(Down_RemoveAssetIntrabuf.CODEC, Down.RemoveAsset.class);
+    public static final MessageType<Down.NoteAsset> NOTE_ASSET =
+            MessageType.of(Down_NoteAssetIntrabuf.CODEC, Down.NoteAsset.class);
 
     // ---- up
 
@@ -76,14 +82,20 @@ public final class Wire {
             MessageType.of(Up_SnapshotIntrabuf.CODEC, Up.Snapshot.class);
     public static final MessageType<Up.Stopping> STOPPING =
             MessageType.of(Up_StoppingIntrabuf.CODEC, Up.Stopping.class);
+    public static final MessageType<Up.AssetAdded> ASSET_ADDED =
+            MessageType.of(Up_AssetAddedIntrabuf.CODEC, Up.AssetAdded.class);
+    public static final MessageType<Up.AssetRemoved> ASSET_REMOVED =
+            MessageType.of(Up_AssetRemovedIntrabuf.CODEC, Up.AssetRemoved.class);
+    public static final MessageType<Up.AssetNoted> ASSET_NOTED =
+            MessageType.of(Up_AssetNotedIntrabuf.CODEC, Up.AssetNoted.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
-            RESUME, STOP,
+            RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
-            ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING);
+            ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED);
 
     // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
 

@@ -80,7 +80,7 @@ final class Keeper {
     }
 
     private void write(SessionState s) {
-        if (!s.saidAnything() || unchanged(s)) {
+        if (!s.worthKeeping() || unchanged(s)) {
             return;
         }
         try {
@@ -95,7 +95,7 @@ final class Keeper {
     /** Whether {@code s} is what was last written in all that a save keeps: everything but what agents are doing. */
     private boolean unchanged(SessionState s) {
         SessionState w = written;
-        if (w == null || !w.meta().equals(s.meta()) || !w.map().equals(s.map())
+        if (w == null || !w.meta().equals(s.meta()) || !w.map().equals(s.map()) || !w.assets().equals(s.assets())
                 || w.strands().size() != s.strands().size()) {
             return false;
         }

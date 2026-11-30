@@ -38,9 +38,17 @@ final class Actions {
         ui.conversation().onResume(this::resume);
         ui.conversation().onStrands(client::show, this::merge, client::abandon);
         ui.context().onBranch(this::branch);
+        ui.context().onAssets(this::addAsset, client::removeAsset, client::noteAsset);
         ui.conversation().onCheckAccount(this::checkAccount);
         ui.conversation().onSignIn(this::signIn, this::cancelSignIn);
         ui.conversation().onResumeHost(this::resumeHost);
+    }
+
+    /** Add what was typed in the ASSETS section: sent, the field is emptied for the next. */
+    void addAsset(String address) {
+        if (client.addAsset(address)) {
+            ui.context().clearAssetField();
+        }
     }
 
     /** Ask Claude Code whether it is signed in. At startup, and on Check again; the answer is {@link CheckAccount}'s. */

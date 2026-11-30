@@ -110,4 +110,23 @@ public final class Down {
     @IntrabufMessage(name = "maistro.Stop", id = 2013, compat = Compat.BACKWARD)
     public record Stop() {
     }
+
+    /**
+     * Add {@code address} to the session's assets, saying {@code note} (docs/sessions.md, <i>Assets</i>): a folder, a
+     * file or a web address, as the person typed it. The host checks it against its disk and lists it as what it found
+     * ({@link Up.AssetAdded}), or says why not. One already listed takes the new note.
+     */
+    @IntrabufMessage(name = "maistro.AddAsset", id = 2014, compat = Compat.BACKWARD)
+    public record AddAsset(@Field(nonNull = true) String address, @Field(nonNull = true) String note) {
+    }
+
+    /** Take the asset listed at {@code address} out of the session's assets. */
+    @IntrabufMessage(name = "maistro.RemoveAsset", id = 2015, compat = Compat.BACKWARD)
+    public record RemoveAsset(@Field(nonNull = true) String address) {
+    }
+
+    /** The asset listed at {@code address} says {@code note} now; empty for none. */
+    @IntrabufMessage(name = "maistro.NoteAsset", id = 2016, compat = Compat.BACKWARD)
+    public record NoteAsset(@Field(nonNull = true) String address, @Field(nonNull = true) String note) {
+    }
 }

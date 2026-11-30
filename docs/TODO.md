@@ -10,6 +10,8 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
+- [ ] Sessions, slice 5b ([sessions.md](sessions.md)): the agent's tools for its assets (`maistro-session`), an
+      answered "Allow working in <dir>" adding the folder, and `Assets.writable()` for the mutating tools.
 - [ ] The list (Ctrl+O) calls a conversation run by an in-process host (`--host=local`) paused: such a host writes no
       lock file, and publishing one would offer windows in other processes an address they cannot dial.
 - [ ] A long agent activity in the status line runs into the message beside it

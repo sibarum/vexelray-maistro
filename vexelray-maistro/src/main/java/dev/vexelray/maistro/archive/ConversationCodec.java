@@ -1,6 +1,8 @@
 package dev.vexelray.maistro.archive;
 
 import dev.vexelray.maistro.agent.Json;
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.agent.JsonException;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.chat.Transcript;
@@ -31,8 +33,11 @@ import java.util.Map;
 public final class ConversationCodec {
 
     /** Written into every file, so a later build can tell which shape it is reading. */
-    /** 2 added {@code branches}; a file of format 1 has none, and reads as a conversation without branches. */
-    public static final int FORMAT = 2;
+    /**
+     * 2 added {@code branches}; a file of format 1 has none, and reads as a conversation without branches. 3 added
+     * {@code assets}; a file of an earlier format has none.
+     */
+    public static final int FORMAT = 3;
 
     private ConversationCodec() {
     }
@@ -60,6 +65,7 @@ public final class ConversationCodec {
                 .put("map", map(c.graph(), c.positions(), c.mindTurn()))
                 .put("branches", new JsonValue.Arr(branches))
                 .put("news", JsonValue.Arr.ofStrings(c.news()))
+                .put("assets", assets(c.assets()))
                 .build()
                 .toJson();
     }
@@ -115,7 +121,36 @@ public final class ConversationCodec {
         }
         return new Conversation(id, v.get("title").asString(), v.get("started").asLong(0), v.get("saved").asLong(0),
                 agent(v.get("agent")), transcript(v.get("transcript")), graph(m), positions(m.get("positions")),
-                (int) m.get("turn").asLong(0), branches, strings(v.get("news")));
+                (int) m.get("turn").asLong(0), branches, strings(v.get("news")), assets(v.get("assets")));
+    }
+
+    // ---- the assets ----------------------------------------------------------------------------------------------
+
+    public static JsonValue assets(Assets assets) {
+        List<JsonValue> out = new ArrayList<>();
+        for (Asset a : assets.entries()) {
+            out.add(JsonValue.Obj.builder()
+                    .put("kind", a.kind().label())
+                    .put("address", a.address())
+                    .put("note", a.note())
+                    .put("by", a.by().label())
+                    .put("added", a.added())
+                    .build());
+        }
+        return new JsonValue.Arr(out);
+    }
+
+    /** The assets in {@code v}; one with no address is skipped, and the rest still load. */
+    public static Assets assets(JsonValue v) {
+        Assets out = Assets.NONE;
+        for (JsonValue a : v.items()) {
+            String address = a.get("address").asString();
+            if (!address.isBlank()) {
+                out = out.with(new Asset(Asset.Kind.named(a.get("kind").asString()), address,
+                        a.get("note").asString(), Asset.By.named(a.get("by").asString()), a.get("added").asLong(0)));
+            }
+        }
+        return out;
     }
 
     // ---- the transcript -----------------------------------------------------------------------------------------

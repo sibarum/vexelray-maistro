@@ -3,7 +3,7 @@
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
 icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
-conversation, and the notice of an ask with nobody attached. The rest is not. It sits under [design.md](design.md), whose
+conversation, and the notice of an ask with nobody attached; and slice 5a, the assets as the person keeps them. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -59,8 +59,9 @@ conversation down, and the icon could no longer stop one of them.
 - the assets and the session data, and the forks that keep the data current.
 
 **On disk**, under `~/.maistro/sessions/<id>/`, all of it, written as it happens: `session.json` (the strands, each
-one's Claude Code session id, the working folder, the state), the event log, `assets.json`, `data.jsonl`, and the
-journal. Everything a host knows is there, so a new host started on the folder carries on where the last left off.
+one's Claude Code session id, the working folder, the state), the event log, `data.jsonl`, and the journal. Since
+slice 3c the session is kept in `conversation.json`, and since slice 5a its assets are kept there with it: one file
+written whole, one codec, and the snapshot a window is sent already carries them. Everything a host knows is there, so a new host started on the folder carries on where the last left off.
 Crash recovery and Resume are therefore the same path. Today's saved conversations become these folders; the archive
 moves into the host.
 
@@ -334,7 +335,25 @@ require:
    it lands at once. Checked both ways: a window switched back from another conversation, and one started when none
    ran. Not yet seen: the toast itself, and a real click on it (a check posts the click to the icon's window); Linux
    and macOS show no notice, as they show no icon.
-5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
+5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in. Split in two:
+   *5a built 2026-11-29: the list, kept by the host and edited in the window.* `assets/` holds `Asset` (a kind,
+   an address, a note, who added it and when; the kinds are folder, repository, file and url, each saying whether
+   it is a folder), `Assets` and `AssetCheck`. `SessionState` carries the list, folded from `Up.AssetAdded`,
+   `AssetRemoved` and `AssetNoted`; the window asks with `Down.AddAsset`, `RemoveAsset` and `NoteAsset`. The host
+   checks an address against its disk on a thread of its own, in order (a path on a server that has gone must not
+   hold up the commands after it): a web address needs a host; a path, absolute or relative to the working folder,
+   must exist and is listed by its real path, so two spellings are one asset; a folder holding `.git` is a
+   repository. A refusal says why on the status line. Each change is saved at once, mid-turn or not, and a
+   conversation with an asset is kept though nothing is said. Each strand's Claude Code gets every folder as
+   `--add-dir` and the list in its appended system prompt; after a change, a running process is started again
+   with `--resume` before the strand's next message (never mid-turn). The context pane's first section is ASSETS:
+   a row each (kind, where, a remove button, the note, which a press turns into a field), and a field with Add.
+   The working folder is the SESSION section's `folder`, not a row. A running VexelRay application as a kind waits
+   for the milestone that drives the apps.
+   *5b, not built: the agent's side.* A `maistro-session` MCP server with `assets` (runs without asking),
+   `add_asset` and `remove_asset` (asked, since a folder widens where the agent may write); "Allow working in
+   <dir>" answered on an ask adds that folder as the person's; and `Assets.writable()`, the working folder and the
+   folder assets, for the journal's mutating tools.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
 7. **The fork**, and its measured cost.
 

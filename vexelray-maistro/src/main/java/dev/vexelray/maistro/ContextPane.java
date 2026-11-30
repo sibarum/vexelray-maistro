@@ -7,13 +7,21 @@ import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.LayoutEnums.Justify;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
+import dev.vexelray.gui.icons.Icon;
 import dev.vexelray.gui.widget.Button;
+import dev.vexelray.gui.widget.IconButton;
+import dev.vexelray.gui.widget.TextField;
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.map.Edge;
 import dev.vexelray.maistro.map.MapGraph;
+import sibarum.atchung.Subscription;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * The context stream: the machinery made visible.
@@ -41,8 +49,34 @@ final class ContextPane {
 
     private volatile Runnable branchAction = () -> { };
 
+    /** The ASSETS section's rows, one for each asset, rebuilt only when the list changes. */
+    private final Node assetRows;
+    private final Node assetsNone;
+    private final TextField assetField;
+    private final List<Node> assetNodes = new ArrayList<>();
+    private final List<Subscription> assetPresses = new ArrayList<>();
+    private List<Asset> assetsShown = List.of();
+    private volatile Consumer<String> addAsset = text -> { };
+    private volatile Consumer<String> removeAsset = address -> { };
+    private volatile BiConsumer<String, String> noteAsset = (address, note) -> { };
+
     ContextPane(Gui gui) {
         this.gui = gui;
+        assetRows = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH);
+        assetsNone = note("Nothing yet. A folder here is one the agent may change things in, as in its working "
+                + "folder; a file or a web address is one it is told of.");
+        assetField = new TextField(gui, "");
+        assetField.node().width(Length.grow(1f)).font(Type.UI).textSize(Type.CODE);
+        Presses.submitted(gui, assetField, text -> addAsset.accept(text));
+        gui.landmark(Landmarks.ASSET_FIELD, assetField.node());
+        Button addButton = new Button(gui, "Add").kind(Button.Kind.SECONDARY);
+        Presses.on(gui, addButton, () -> addAsset.accept(assetField.text()));
+        gui.landmark(Landmarks.ASSET_ADD, addButton.node());
+        Node addRow = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                .children(assetField.node(), addButton.node());
+        Node assetsSection = section("ASSETS", assetRows, assetsNone,
+                note("Add a folder, a file or a web address:"), addRow);
+        gui.landmark(Landmarks.CONTEXT_ASSETS, assetsSection);
         focus = gui.text("").font(Type.UI).textSize(Type.BODY).textColor(gui.theme().color(Role.INK))
                 .wordWrap(true).width(Length.FILL);
         gui.landmark(Landmarks.CONTEXT_FOCUS, focus);
@@ -76,6 +110,7 @@ final class ContextPane {
                 .alignItems(AlignItems.STRETCH)
                 .scroll(false, true)
                 .children(ConversationPane.header(gui, "CONTEXT STREAM"),
+                        assetsSection,
                         section("FOCUS", focus, links, this.branch),
                         sessionSection,
                         section("KV CACHE", note("Not connected yet.")),
@@ -99,6 +134,86 @@ final class ContextPane {
         turns.text(Integer.toString(info.turns()));
         cost.text(String.format(Locale.ROOT, "$%.4f", info.costUsd()));
         tokens.text(info.inputTokens() + " in / " + info.outputTokens() + " out");
+    }
+
+    /**
+     * What the ASSETS section does: add what was typed (handed the field's text), take one out, and note one (each
+     * handed the asset's address).
+     */
+    void onAssets(Consumer<String> add, Consumer<String> remove, BiConsumer<String, String> note) {
+        this.addAsset = add;
+        this.removeAsset = remove;
+        this.noteAsset = note;
+    }
+
+    /** Empty the field assets are typed into: what was typed was sent. */
+    void clearAssetField() {
+        assetField.text("");
+    }
+
+    /**
+     * Bring the ASSETS section up to {@code assets}: a row for each, its kind, where it is, its note (pressed, it turns
+     * into a field to change it in), who added it when the agent did, and a button taking it out. Rebuilt only when
+     * the list changes, so a note being typed is not lost to an unrelated change.
+     */
+    synchronized void show(Assets assets) {
+        List<Asset> all = assets.entries();
+        if (all.equals(assetsShown)) {
+            return;
+        }
+        for (int i = 0; i < assetNodes.size(); i++) {
+            gui.clearLandmark(Landmarks.asset(i + 1));
+            gui.clearLandmark(Landmarks.assetRemove(i + 1));
+            gui.clearLandmark(Landmarks.assetNote(i + 1));
+            gui.clearLandmark(Landmarks.assetNoteField(i + 1));
+            assetNodes.get(i).remove();
+        }
+        assetNodes.clear();
+        assetPresses.forEach(Subscription::close);
+        assetPresses.clear();
+        int n = 0;
+        for (Asset a : all) {
+            n++;
+            Node row = assetRow(n, a);
+            assetRows.append(row);
+            assetNodes.add(row);
+        }
+        assetsShown = all;
+        assetsNone.visible(all.isEmpty());
+    }
+
+    private Node assetRow(int n, Asset a) {
+        String address = a.address();
+        Node kind = gui.text(a.kind().label() + (a.by() == Asset.By.AGENT ? " · agent" : ""))
+                .font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM));
+        Node where = gui.text(tail(address)).font(Type.MONO).textSize(Type.CODE)
+                .textColor(gui.theme().color(Role.INK)).wordWrap(true).width(Length.grow(1f));
+        IconButton remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON)
+                .tip("Take " + address + " out of the assets");
+        assetPresses.add(Presses.on(gui, remove, () -> removeAsset.accept(address)));
+        gui.landmark(Landmarks.assetRemove(n), remove.node());
+        Node top = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                .children(kind, where, remove.node());
+
+        Button note = new Button(gui, a.note().isEmpty() ? "Add a note" : a.note()).kind(Button.Kind.GHOST);
+        gui.landmark(Landmarks.assetNote(n), note.node());
+        TextField field = new TextField(gui, a.note());
+        field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
+        gui.landmark(Landmarks.assetNoteField(n), field.node());
+        assetPresses.add(Presses.on(gui, note, () -> {
+            note.node().visible(false);
+            field.node().visible(true);
+            gui.focus(field.node());
+        }));
+        assetPresses.add(Presses.submitted(gui, field, text -> {
+            field.node().visible(false);
+            note.node().visible(true);
+            noteAsset.accept(address, text);
+        }));
+        Node row = gui.column().width(Length.FILL).alignItems(AlignItems.STRETCH)
+                .children(top, note.node(), field.node());
+        gui.landmark(Landmarks.asset(n), row);
+        return row;
     }
 
     /** What "Branch from here" does. */

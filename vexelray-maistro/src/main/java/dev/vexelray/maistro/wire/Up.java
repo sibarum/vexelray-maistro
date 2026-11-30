@@ -193,4 +193,26 @@ public final class Up {
     @IntrabufMessage(name = "maistro.Stopping", id = 2122, compat = Compat.BACKWARD)
     public record Stopping(long seq, @Field(nonNull = true) String strand) implements Event {
     }
+
+    /**
+     * An asset was added, or one at the same address changed: listed as {@code kind} ({@code Asset.Kind}'s label) at
+     * {@code address}, saying {@code note}, added by {@code by} ({@code Asset.By}'s label) at {@code added}.
+     */
+    @IntrabufMessage(name = "maistro.AssetAdded", id = 2123, compat = Compat.BACKWARD)
+    public record AssetAdded(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String kind,
+                             @Field(nonNull = true) String address, @Field(nonNull = true) String note,
+                             @Field(nonNull = true) String by, long added) implements Event {
+    }
+
+    /** The asset at {@code address} was taken out of the list. */
+    @IntrabufMessage(name = "maistro.AssetRemoved", id = 2124, compat = Compat.BACKWARD)
+    public record AssetRemoved(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String address)
+            implements Event {
+    }
+
+    /** The asset at {@code address} says {@code note} now. */
+    @IntrabufMessage(name = "maistro.AssetNoted", id = 2125, compat = Compat.BACKWARD)
+    public record AssetNoted(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String address,
+                             @Field(nonNull = true) String note) implements Event {
+    }
 }

@@ -6,6 +6,7 @@ import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.ClaudeCli;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.map.MapProtocol;
 import dev.vexelray.maistro.wire.Down;
 import dev.vexelray.maistro.wire.Up;
@@ -72,6 +73,11 @@ public final class Lane implements AgentListener {
     private volatile boolean thinking;
 
     private AgentSession session;
+    /**
+     * The session's assets changed since the running process started: before its next message it is started again,
+     * with {@code --resume}, given them (docs/sessions.md, <i>Assets</i>). Guarded by this.
+     */
+    private boolean stale;
     private String lastSessionId = "";
     /** Which of this lane's processes is current; events from an older one are dropped. */
     private int generation;
@@ -96,6 +102,15 @@ public final class Lane implements AgentListener {
 
     synchronized void resumeFrom(String sessionId) {
         lastSessionId = sessionId == null ? "" : sessionId;
+    }
+
+    /**
+     * The session's assets changed: the process running now was given the old ones, so it is started again before
+     * the strand's next message, carrying on with {@code --resume}. A turn in progress is not cut off; the process is
+     * replaced once one is not.
+     */
+    synchronized void assetsChanged() {
+        stale = session != null;
     }
 
     /**
@@ -223,15 +238,27 @@ public final class Lane implements AgentListener {
     private AgentSession sessionOrStart() {
         int g;
         String resume;
+        AgentSession replaced = null;
         synchronized (this) {
             if (session != null && session.isRunning()) {
-                return session;
+                if (!stale || !unanswered.isEmpty() || lastSessionId.isEmpty()) {
+                    return session;
+                }
+                // Given the old assets, and between turns: replaced, and nothing more it says counts.
+                replaced = session;
+                session = null;
+                generation++;
             }
             if (closed) {
                 return null;
             }
+            stale = false;
             g = generation;
             resume = lastSessionId;
+        }
+        if (replaced != null) {
+            LOG.info("starting strand {}'s Claude Code again: the session's assets changed", id);
+            replaced.close();
         }
         AgentSession started = start(g, resume);
         if (started == null) {
@@ -261,8 +288,12 @@ public final class Lane implements AgentListener {
             return null;
         }
         Path exe = found.location().orElseThrow().executable();
+        Assets assets = host.assets();
+        String prompt = Host.CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS
+                + (assets.isEmpty() ? "" : "\n\n" + assets.prompt());
         AgentSession.Options options = AgentSession.Options.of(exe)
-                .withAppendSystemPrompt(Host.CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS)
+                .withAppendSystemPrompt(prompt)
+                .withAddedFolders(assets.folders())
                 .withPermissionPrompts()
                 .withModel(blankToNull(launch.model()))
                 .withPermissionMode(blankToNull(launch.permissionMode()))

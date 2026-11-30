@@ -1,5 +1,7 @@
 package dev.vexelray.maistro.archive;
 
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.chat.Transcript;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.map.Edge;
@@ -52,6 +54,21 @@ class ConversationCodecTest {
         assertEquals(c.mindTurn(), back.mindTurn());
         assertTrue(back.graph().isCarved("gone"));
         assertEquals("kv", back.graph().focus().orElseThrow());
+    }
+
+    @Test
+    void theAssetsComeBackAsTheyWentAndAnOlderFileHasNone() {
+        Conversation s = sample();
+        Assets assets = Assets.NONE
+                .with(new Asset(Asset.Kind.REPOSITORY, "C:/work/lib", "the shared library", Asset.By.PERSON, 5L))
+                .with(new Asset(Asset.Kind.URL, "https://x.dev", "", Asset.By.AGENT, 6L));
+        Conversation c = new Conversation(s.id(), s.title(), s.started(), s.saved(), s.agent(), s.transcript(),
+                s.graph(), s.positions(), s.mindTurn(), List.of(), List.of(), assets);
+        assertEquals(assets, ConversationCodec.decode(ConversationCodec.encode(c)).assets());
+        assertEquals(Assets.NONE, ConversationCodec.decode("{\"id\":\"x\",\"format\":2}").assets());
+        assertEquals(1, ConversationCodec.decode("{\"id\":\"x\",\"assets\":[{\"kind\":\"folder\"},"
+                + "{\"kind\":\"url\",\"address\":\"https://y.dev\"}]}").assets().entries().size(),
+                "one with no address is skipped, the rest load");
     }
 
     @Test

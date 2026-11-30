@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.session;
 
+import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.chat.Transcript;
 import dev.vexelray.maistro.chat.Turn;
@@ -77,6 +78,10 @@ public final class SessionFold {
         s.on(Wire.STATUS, (st, e) -> st);
         s.on(Wire.SNAPSHOT, SessionFold::snapshot);
         s.on(Wire.STOPPING, SessionFold::stopping);
+        s.on(Wire.ASSET_ADDED, (st, e) -> st.withAssets(a -> a.with(new Asset(Asset.Kind.named(e.kind()),
+                e.address(), e.note(), Asset.By.named(e.by()), e.added()))));
+        s.on(Wire.ASSET_REMOVED, (st, e) -> st.withAssets(a -> a.without(e.address())));
+        s.on(Wire.ASSET_NOTED, (st, e) -> st.withAssets(a -> a.noted(e.address(), e.note())));
     }
 
     // ------------------------------------------------------------------ helpers

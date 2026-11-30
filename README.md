@@ -361,6 +361,13 @@ attached"); `TrayClick <the first's id> notice` and `notice-landed.txt` see the 
 Deny on screen. With the window stopped, the same click starts one with `--openOnAsk=true`, and `notice-landed.txt`
 in it (`ottermate --pid`) sees the same. The window a host starts is not `ottermate`'s to stop: end it by its pid.
 
+The ASSETS section is checked with `fake-claude.cmd` and a home of its own. `assets.txt` adds a folder, a file and a
+web address, notes one, takes one out, is refused one that is not there, and sends a message (the host's log shows
+the agent started with `--add-dir`). Stop the host (`TrayClick <id> stop`), then start a window with
+`--open=<id>` and run `assets-resumed.txt`: the list came back with the new host, and an asset added after the
+agent started has it started again with `--resume` before the next message ("starting strand main's Claude Code
+again" in the host's log).
+
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs
 at shutdown is seen in these checks.
 

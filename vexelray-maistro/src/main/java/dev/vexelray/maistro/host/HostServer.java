@@ -1,6 +1,7 @@
 package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.archive.ConversationFiles;
+import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.session.MapState;
 import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionCodec;
@@ -227,6 +228,9 @@ public final class HostServer implements Events, SessionHost {
         conduit.subscribe(Wire.ABANDON, (m, ctx) -> host.abandon(m.strand()));
         conduit.subscribe(Wire.RESUME, (m, ctx) -> host.resume(m.conversation()));
         conduit.subscribe(Wire.STOP, (m, ctx) -> stop());
+        conduit.subscribe(Wire.ADD_ASSET, (m, ctx) -> host.addAsset(m.address(), m.note(), Asset.By.PERSON));
+        conduit.subscribe(Wire.REMOVE_ASSET, (m, ctx) -> host.removeAsset(m.address()));
+        conduit.subscribe(Wire.NOTE_ASSET, (m, ctx) -> host.noteAsset(m.address(), m.note()));
         conduit.addPeerListener(new PeerListener() {
             @Override
             public void onConnected(PeerId peer) {
@@ -363,8 +367,10 @@ public final class HostServer implements Events, SessionHost {
             }
         }
         // At rest, and as each message is said: a conversation still in its first turn is then on disk, so it is
-        // listed (Ctrl+O), and a host that dies mid-turn leaves what was asked.
-        if (keeper != null && (!state.anyBusy() || type == Wire.HUMAN_SAID)) {
+        // listed (Ctrl+O), and a host that dies mid-turn leaves what was asked. An asset change is kept at once too:
+        // the person made it, and expects it to last.
+        if (keeper != null && (!state.anyBusy() || type == Wire.HUMAN_SAID || type == Wire.ASSET_ADDED
+                || type == Wire.ASSET_REMOVED || type == Wire.ASSET_NOTED)) {
             keeper.offer(state);
         }
         checkAsks();

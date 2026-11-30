@@ -1,0 +1,31 @@
+await composer
+await status.host running
+settle
+click asset.field
+type src/test/ottermate
+key ENTER
+await asset.1.note Add a note
+type pom.xml
+key ENTER
+await asset.2.note Add a note
+type https://docs.example.com/guide
+click asset.add
+await asset.3.note Add a note
+click asset.1.note
+settle
+type the check scripts
+key ENTER
+await asset.1.note the check scripts
+click asset.2.remove
+settle
+find docs.example.com
+click asset.field
+type no-such-folder
+key ENTER
+await status.message There is nothing at
+click composer
+type hello
+key ENTER
+await status.agent idle
+settle
+shot target/assets.png

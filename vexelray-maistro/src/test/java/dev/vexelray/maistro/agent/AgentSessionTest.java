@@ -416,6 +416,15 @@ class AgentSessionTest {
     }
 
     @Test
+    void eachFolderAssetIsAddedOnTheCommandLineOnItsOwn() {
+        List<String> c = AgentSession.Options.of(EXE).withAddedFolders(List.of("C:/lib", "D:/docs space")).command();
+        assertEquals(List.of("--add-dir", "C:/lib", "--add-dir", "D:/docs space"),
+                c.subList(c.indexOf("--add-dir"), c.indexOf("--add-dir") + 4));
+        assertEquals(AgentSession.Options.of(EXE).command(),
+                AgentSession.Options.of(EXE).withAddedFolders(List.of()).command(), "none adds nothing");
+    }
+
+    @Test
     void closeLetsAProcessThatExitsOnEndOfInputExit() throws Exception {
         FakeProcess fake = new FakeProcess();
         fake.exitOnStdinClose = true;

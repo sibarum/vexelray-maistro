@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.archive.ConversationFiles;
@@ -65,6 +66,23 @@ class KeeperTest {
         assertEquals(2, read(two).transcript().size());
         k.close(two);
         assertEquals(2, saves.get(), "nothing new to write as it ends");
+    }
+
+    @Test
+    void anAssetIsWorthASaveWithNothingSaidAndEachChangeIsWritten() throws Exception {
+        Keeper k = keeper();
+        Asset lib = new Asset(Asset.Kind.FOLDER, "C:/lib", "", Asset.By.PERSON, 5L);
+        SessionState one = SessionState.startingAt(1).withAssets(a -> a.with(lib));
+        k.offer(one);
+        awaitSaves(1);
+        SessionState two = one.withAssets(a -> a.with(new Asset(Asset.Kind.URL, "https://x.dev", "", Asset.By.PERSON,
+                6L)));
+        k.offer(two);
+        awaitSaves(2);
+        SessionState three = two.withAssets(a -> a.noted("C:/lib", "the library"));
+        k.offer(three);
+        awaitSaves(3);
+        assertEquals(three.assets(), read(three).assets(), "each change, though nothing else did");
     }
 
     @Test

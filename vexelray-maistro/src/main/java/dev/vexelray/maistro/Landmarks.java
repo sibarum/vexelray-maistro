@@ -96,6 +96,32 @@ final class Landmarks {
     /** The focused node's label, empty when nothing is focused: {@code await context.focus KV cache}. */
     static final String CONTEXT_FOCUS = "context.focus";
 
+    /** The ASSETS section of the context pane. */
+    static final String CONTEXT_ASSETS = "context.assets";
+    /** The field a folder, file or web address is typed into to add it, and its Add button. */
+    static final String ASSET_FIELD = "asset.field";
+    static final String ASSET_ADD = "asset.add";
+
+    /** The {@code n}th asset's row, from 1: {@code find @asset.1} shows its kind, address and note. */
+    static String asset(int n) {
+        return "asset." + n;
+    }
+
+    /** The button taking the {@code n}th asset out. */
+    static String assetRemove(int n) {
+        return "asset." + n + ".remove";
+    }
+
+    /** The {@code n}th asset's note, a button that turns into {@link #assetNoteField}. */
+    static String assetNote(int n) {
+        return "asset." + n + ".note";
+    }
+
+    /** The field the {@code n}th asset's note is changed in: Enter keeps it. */
+    static String assetNoteField(int n) {
+        return "asset." + n + ".notefield";
+    }
+
     /**
      * The card over the transcript while Claude Code is not signed in, signing in, or not found; unshown otherwise. Its
      * title says which, and {@code signin.detail} what the CLI said when a sign-in failed. Signed out,

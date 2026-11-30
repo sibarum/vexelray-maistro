@@ -45,6 +45,7 @@ public final class SessionCodec {
                 .put("started", s.meta().started())
                 .put("strands", new JsonValue.Arr(strands))
                 .put("map", ConversationCodec.map(s.map().graph(), s.map().positions(), s.map().turn()))
+                .put("assets", ConversationCodec.assets(s.assets()))
                 .build()
                 .toJson();
     }
@@ -74,6 +75,6 @@ public final class SessionCodec {
         JsonValue m = v.get("map");
         return new SessionState(new Meta(id, v.get("title").asString(), v.get("started").asLong(0)), strands,
                 new MapState(ConversationCodec.graph(m), ConversationCodec.positions(m.get("positions")),
-                        (int) m.get("turn").asLong(0)));
+                        (int) m.get("turn").asLong(0)), ConversationCodec.assets(v.get("assets")));
     }
 }

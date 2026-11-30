@@ -1,0 +1,19 @@
+await status.host running
+await asset.1.note the check scripts
+settle
+find docs.example.com
+shot target/assets-resumed.png
+click composer
+type again
+key ENTER
+await status.agent idle
+click asset.field
+type pom.xml
+key ENTER
+await asset.3.note Add a note
+click composer
+type and again
+key ENTER
+await status.agent idle
+settle
+find and again
