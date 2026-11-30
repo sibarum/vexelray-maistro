@@ -73,6 +73,10 @@ public final class EventParser {
                     v.get("permissionMode").asString(), v.get("claude_code_version").asString(), tools, v));
         } else if (subtype.equals("status")) {
             out.add(new AgentEvent.Status(v.get("status").asString(), sessionId));
+        } else if (subtype.equals("compact_boundary")) {
+            JsonValue m = v.get("compact_metadata");
+            out.add(new AgentEvent.Compacted(m.get("trigger").asString(), m.get("pre_tokens").asLong(0),
+                    m.get("post_tokens").asLong(0), sessionId));
         } else {
             out.add(new AgentEvent.Unknown(line, "unknown system subtype '" + subtype + "'"));
         }

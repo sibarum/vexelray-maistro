@@ -12,8 +12,8 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 - [ ] In the context pane's narrow column a list's items wrap to many lines beside their three icons: show the edit
       and remove icons only for the item in focus, or put them on a row of their own.
-- [ ] Give a strand the session data again after Claude Code compacts its conversation, as after a `--resume`
-      ([sessions.md](sessions.md), *How the main agent uses it*): the compaction is not seen yet.
+- [ ] Show a compaction in the window: it is seen (the lists go with the next message) but only logged. The
+      transcript shows a `/compact` with no answer, and an automatic one not at all (design.md, *Visible, not hidden*).
 - [ ] Session data in the window: move an item or a heading by hand, and undo a change from the log (`data.jsonl`
       keeps every one). Until undo, a heading is removed only once it is empty.
 - [ ] With agent-tools.md slice 2 (the journal): `Assets.writable()`, the working folder and the session's folder

@@ -1,0 +1,23 @@
+await composer
+await status.host running
+settle
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+click composer
+type first
+key ENTER
+await status.agent idle
+click composer
+type /compact
+key ENTER
+await status.agent idle
+click composer
+type after
+key ENTER
+await transcript Surprise drives what the cache keeps.
+await status.agent idle
+settle
+shot target/compact.png

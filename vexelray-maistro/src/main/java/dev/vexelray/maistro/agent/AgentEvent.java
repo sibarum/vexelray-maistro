@@ -28,6 +28,9 @@ public interface AgentEvent {
         default void onStatus(Status e) {
         }
 
+        default void onCompacted(Compacted e) {
+        }
+
         default void onAssistantText(AssistantText e) {
         }
 
@@ -102,6 +105,18 @@ public interface AgentEvent {
         @Override
         public void to(Sink l) {
             l.onStatus(this);
+        }
+    }
+
+    /**
+     * {@code system/compact_boundary}: Claude Code compacted the conversation, everything before this point now one
+     * summary. {@code trigger} is {@code "manual"} for a {@code /compact} and {@code "auto"} when the context filled;
+     * the token counts are the conversation's before and after. The session id does not change.
+     */
+    record Compacted(String trigger, long preTokens, long postTokens, String sessionId) implements AgentEvent {
+        @Override
+        public void to(Sink l) {
+            l.onCompacted(this);
         }
     }
 

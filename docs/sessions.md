@@ -422,7 +422,9 @@ require:
    tools are for; it is not given the lists each turn. A process started with `--resume` (after Stop and Resume, an
    asset change, or anything else that starts a strand again) has its first message begin with the lists
    (`SessionData.prompt`: each heading and item with its id, ticked or not, and the version), once; the transcript
-   keeps what the person said. A compaction is not seen yet, so the data is not given after one. An item's text
+   keeps what the person said. The first message after Claude Code compacts the conversation begins with them too
+   (its `system/compact_boundary`, recorded from 2.1.330 in `real-compact.jsonl`); a compaction in the middle of a turn
+   leaves the rest of that turn without the lists, which the agent can still read with `data`. An item's text
    wraps, and is edited from its own icon, as a heading's name is.
 7. **The fork**, and its measured cost. Split in two:
    *7a built 2026-11-30: the fork runs, and is measured.* `host/Fork`: after a turn of the main strand ends with a

@@ -80,8 +80,9 @@ public final class Lane implements AgentListener {
      */
     private boolean stale;
     /**
-     * The running process was started with {@code --resume}: its first message carries the session's data, once, as the
-     * start of what it knows (docs/sessions.md, <i>How the main agent uses it</i>). Guarded by this.
+     * The running process was started with {@code --resume}, or has compacted its conversation since its last message:
+     * its next message carries the session's data, once, as the start of what it knows (docs/sessions.md, <i>How the
+     * main agent uses it</i>). Guarded by this.
      */
     private boolean brief;
     private String lastSessionId = "";
@@ -298,9 +299,9 @@ public final class Lane implements AgentListener {
     }
 
     /**
-     * {@code prompt} as it is written to the process: the first message to a process started with {@code --resume}
-     * begins with the session's data, when there is any, since a process carried on knows it only from before; every
-     * other message as it is. The transcript keeps what was said, not this.
+     * {@code prompt} as it is written to the process: the first message to a process started with {@code --resume}, or
+     * the first after a compaction, begins with the session's data, when there is any, since the agent then knows it
+     * only from before, or from a summary; every other message as it is. The transcript keeps what was said, not this.
      */
     private String briefed(String prompt) {
         synchronized (this) {
@@ -397,6 +398,20 @@ public final class Lane implements AgentListener {
     public void onSessionInit(AgentEvent.SessionInit e) {
         remember(e.sessionId());
         emit(Wire.STARTED, seq -> new Up.Started(seq, id, e.sessionId(), e.model(), e.cwd()));
+    }
+
+    /**
+     * Claude Code compacted the conversation: what the agent read of the lists is now at most a summary of it, so its
+     * next message is given them again, as after a {@code --resume}. A compaction in the middle of a turn leaves the
+     * rest of that turn without them; the agent can still read them with {@code data}.
+     */
+    @Override
+    public void onCompacted(AgentEvent.Compacted e) {
+        synchronized (this) {
+            brief = true;
+        }
+        LOG.info("strand {}'s Claude Code compacted its conversation ({}, {} tokens to {}): the session's data goes "
+                + "with its next message", id, e.trigger(), e.preTokens(), e.postTokens());
     }
 
     @Override

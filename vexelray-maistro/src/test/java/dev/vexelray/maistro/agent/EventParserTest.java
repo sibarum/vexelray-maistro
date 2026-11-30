@@ -66,6 +66,31 @@ class EventParserTest {
         return r;
     }
 
+    /**
+     * A {@code /compact} between two turns, from Claude Code 2.1.330 signed in (real-compact.jsonl, 2026-11-30): the
+     * compaction is a turn of its own that ends in a result costing what the summary did, and the session id stays.
+     */
+    @Test
+    void realCompaction() {
+        Recorder r = parseAll(fixture("real-compact.jsonl"));
+        List<AgentEvent.Compacted> compacted = r.all(AgentEvent.Compacted.class);
+        assertEquals(1, compacted.size());
+        AgentEvent.Compacted c = compacted.getFirst();
+        assertEquals("manual", c.trigger());
+        assertEquals(5664, c.preTokens());
+        assertEquals(2245, c.postTokens());
+        assertEquals("9d46d092-6b74-497c-898d-d9468c9e2232", c.sessionId());
+        assertEquals(List.of("compacting", ""), r.all(AgentEvent.Status.class).stream()
+                .map(AgentEvent.Status::status).toList());
+        List<AgentEvent.Result> results = r.all(AgentEvent.Result.class);
+        assertEquals(3, results.size(), "the first turn, the compaction, the turn after");
+        assertTrue(results.stream().allMatch(AgentEvent.Result::success));
+        assertTrue(results.stream().allMatch(res -> res.sessionId().equals(c.sessionId())));
+        int at = r.kinds.indexOf("Compacted");
+        assertEquals(1, r.kinds.subList(0, at).stream().filter("Result"::equals).count(),
+                "it comes after the first turn's result, inside the compaction's own turn");
+    }
+
     @Test
     void realNotLoggedInTurn() {
         Recorder r = parseAll(fixture("real-not-logged-in.jsonl"));
@@ -193,7 +218,7 @@ class EventParserTest {
     @Test
     void badLinesBecomeUnknownWithTheRawLine() {
         for (String line : List.of("not json", "[1,2]", "{\"type\":\"brand_new\"}", "{\"no_type\":1}",
-                "{\"type\":\"system\",\"subtype\":\"compact_boundary\"}", "{\"type\":\"stream_event\",\"event\":{}}",
+                "{\"type\":\"system\",\"subtype\":\"brand_new\"}", "{\"type\":\"stream_event\",\"event\":{}}",
                 "{\"type\":\"assistant\",\"message\":{\"content\":[]}}",
                 "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"server_tool_use\"}]}}",
                 "{\"type\":\"result\"")) {
