@@ -107,8 +107,11 @@ final class Work {
         static final Topic<CloseInbox> TOPIC = Topic.edge(CloseInbox.class);
     }
 
-    /** A session host asked this window to show {@code conversation}: its icon's Open in Maistro was chosen. */
-    record ShowAsked(String conversation) {
+    /**
+     * A session host asked this window to show {@code conversation}: its icon's Open in Maistro was chosen, or, with
+     * {@code onAsk}, its notice of an ask was clicked.
+     */
+    record ShowAsked(String conversation, boolean onAsk) {
         static final Topic<ShowAsked> TOPIC = Topic.edge(ShowAsked.class);
     }
 

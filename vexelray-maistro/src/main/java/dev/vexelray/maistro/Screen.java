@@ -131,7 +131,7 @@ final class Screen {
 
     @Subscribe
     public void showAsked(Work.ShowAsked asked) {
-        actions.showAsked(asked.conversation());
+        actions.showAsked(asked.conversation(), asked.onAsk());
     }
 
     @Subscribe

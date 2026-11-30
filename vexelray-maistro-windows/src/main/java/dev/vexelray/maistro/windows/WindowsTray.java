@@ -50,7 +50,7 @@ public final class WindowsTray implements Tray {
     private static final int WM_RBUTTONUP = 0x0205;
     private static final int WM_APP = 0x8000;
     /** The icon's messages to its window. */
-    private static final int CALLBACK = WM_APP + 1;
+    static final int CALLBACK = WM_APP + 1;
     /** Posted by {@link Shown#close} from any thread: the window goes, and its loop ends. */
     private static final int CLOSE = WM_APP + 2;
 
@@ -61,6 +61,10 @@ public final class WindowsTray implements Tray {
     private static final int NIF_MESSAGE = 0x1;
     private static final int NIF_ICON = 0x2;
     private static final int NIF_TIP = 0x4;
+    private static final int NIF_INFO = 0x10;
+    private static final int NIIF_INFO = 0x1;
+    /** The icon's message when its notice is clicked: {@code WM_USER + 5}. */
+    static final int NIN_BALLOONUSERCLICK = 0x0405;
     private static final int IMAGE_ICON = 1;
     private static final int LR_LOADFROMFILE = 0x10;
     private static final int LR_DEFAULTSIZE = 0x40;
@@ -81,6 +85,12 @@ public final class WindowsTray implements Tray {
     private static final int NID_CALLBACK = 24;
     private static final int NID_ICON = 32;
     private static final int NID_TIP = 40;
+    private static final int NID_INFO = 304;
+    private static final int NID_INFO_TITLE = 820;
+    private static final int NID_INFO_FLAGS = 948;
+    /** The most of a notice's text and title, their terminators aside: 256 and 64 UTF-16 units. */
+    private static final int INFO_MAX = 255;
+    private static final int INFO_TITLE_MAX = 63;
     /** {@code sizeof(WNDCLASSEXW)} on x64. */
     private static final int WNDCLASSEX_SIZE = 80;
     /** {@code sizeof(MSG)} on x64. */
@@ -195,6 +205,16 @@ public final class WindowsTray implements Tray {
         }
     }
 
+    /**
+     * Give {@code icon} what clicking its notice does, without showing a notice: a test checks the click's path with
+     * this, since a real notice is a toast on the person's screen at every build.
+     */
+    static void whenNoticeClicked(Icon icon, Runnable clicked) {
+        if (icon instanceof Shown s) {
+            s.whenNoticeClicked(clicked);
+        }
+    }
+
     /** One icon, and the thread that runs its window. */
     private static final class Shown implements Icon {
 
@@ -209,6 +229,8 @@ public final class WindowsTray implements Tray {
         private volatile MemorySegment hicon = MemorySegment.NULL;
         private volatile boolean ownsIcon;
         private volatile String note = "";
+        /** What clicking the newest notice does; null before the first. */
+        private volatile Runnable noticeClicked;
         private final AtomicBoolean closed = new AtomicBoolean();
 
         Shown(String name, Path image, String tip, List<Item> menu) {
@@ -273,6 +295,11 @@ public final class WindowsTray implements Tray {
 
         /** {@code Shell_NotifyIconW(op)} for this icon, with {@code flags} saying which fields count. */
         boolean notifyIcon(int op, int flags) {
+            return notifyIcon(op, flags, "", "");
+        }
+
+        /** As {@link #notifyIcon(int, int)}, with a notice's {@code infoTitle} and {@code info} under NIF_INFO. */
+        boolean notifyIcon(int op, int flags, String infoTitle, String info) {
             if (hwnd.address() == 0) {
                 return false;
             }
@@ -288,6 +315,15 @@ public final class WindowsTray implements Tray {
                 for (int i = 0; i < t.length() && i < Tray.TIP_MAX; i++) {
                     nid.set(JAVA_CHAR, NID_TIP + 2L * i, t.charAt(i));
                 }
+                if ((flags & NIF_INFO) != 0) {
+                    for (int i = 0; i < info.length() && i < INFO_MAX; i++) {
+                        nid.set(JAVA_CHAR, NID_INFO + 2L * i, info.charAt(i));
+                    }
+                    for (int i = 0; i < infoTitle.length() && i < INFO_TITLE_MAX; i++) {
+                        nid.set(JAVA_CHAR, NID_INFO_TITLE + 2L * i, infoTitle.charAt(i));
+                    }
+                    nid.set(JAVA_INT, NID_INFO_FLAGS, NIIF_INFO);
+                }
                 return call(NOTIFY_ICON, op, nid) != 0;
             }
         }
@@ -296,7 +332,12 @@ public final class WindowsTray implements Tray {
         Long handle(int msg, long wParam, long lParam) {
             if (msg == CALLBACK) {
                 int mouse = (int) (lParam & 0xFFFF);
-                if (mouse == WM_LBUTTONDBLCLK && !menu.isEmpty()) {
+                if (mouse == NIN_BALLOONUSERCLICK) {
+                    Runnable clicked = noticeClicked;
+                    if (clicked != null) {
+                        Thread.ofVirtual().name("maistro-tray-notice").start(clicked);
+                    }
+                } else if (mouse == WM_LBUTTONDBLCLK && !menu.isEmpty()) {
                     run(0);
                 } else if (mouse == WM_RBUTTONUP || mouse == WM_CONTEXTMENU) {
                     showMenu();
@@ -364,6 +405,19 @@ public final class WindowsTray implements Tray {
             if (!closed.get()) {
                 notifyIcon(NIM_MODIFY, NIF_TIP);
             }
+        }
+
+        @Override
+        public void notice(String title, String text, Runnable clicked) {
+            noticeClicked = clicked;
+            if (!closed.get()) {
+                notifyIcon(NIM_MODIFY, NIF_INFO, title, text);
+            }
+        }
+
+        /** What clicking a notice does, given without showing one: for a test, which must not toast the desk. */
+        void whenNoticeClicked(Runnable clicked) {
+            noticeClicked = clicked;
         }
 
         @Override

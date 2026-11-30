@@ -2,8 +2,8 @@
 
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
-icon, and one host per conversation in its session folder; and slice 4a, a running window told to show a
-conversation. The rest is not. It sits under [design.md](design.md), whose
+icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
+conversation, and the notice of an ask with nobody attached. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -323,9 +323,17 @@ require:
    window cannot raise itself through the framework (framework-notes FN-17). Only windows on host processes have an
    inbox: an in-process host shows no icon to ask from. Not yet seen: the raise from a real click; in a check the
    choice is a posted message to a cloaked window, which Windows does not bring forward.
-   *4b, not built: the notice.* An ask opened with no window attached, or a last window leaving with an ask waiting,
-   shows a notice from the icon; clicking it does what Open in Maistro does, and the window shows the strand holding
-   the ask.
+   *4b built 2026-11-29: the notice.* An ask opened with no window attached, or a last window leaving with an ask
+   waiting, shows a notice from the icon, once for each ask (`HostServer.onAsks`, over `SessionState.waitingAsks`):
+   "Waiting for you: Bash · rm -rf build", and "(on a branch)" when it is one. While any ask waits, the tooltip starts
+   "Waiting for you". On Windows the notice is the icon's balloon (`NIF_INFO`), shown by Windows as a toast; clicking
+   it (`NIN_BALLOONUSERCLICK` on the icon's callback) does what Open in Maistro does, with `onAsk`: `Inbox.Show`
+   carries it to a running window, and a window started for it gets `--openOnAsk=true`. The window marks the doc
+   landing (`Doc.landingOnAsk`), and the host's snapshot lands it (`Doc.landed`, in `Fold` on `SNAPSHOT`): the strand
+   holding the first ask waiting goes on screen, so Allow and Deny are there; on the conversation already on screen
+   it lands at once. Checked both ways: a window switched back from another conversation, and one started when none
+   ran. Not yet seen: the toast itself, and a real click on it (a check posts the click to the icon's window); Linux
+   and macOS show no notice, as they show no icon.
 5. **Assets**: the list, its editing, `--add-dir`, and the folders the mutating tools may write in.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
 7. **The fork**, and its measured cost.

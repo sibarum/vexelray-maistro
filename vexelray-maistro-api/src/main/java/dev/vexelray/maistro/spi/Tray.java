@@ -33,6 +33,13 @@ public interface Tray {
         /** Say {@code text} when the pointer rests on the icon; cut to {@link #TIP_MAX}. Any thread. */
         void tooltip(String text);
 
+        /**
+         * Show a notice from the icon, {@code title} over {@code text}, as the operating system shows one (a toast on
+         * Windows 10 and later); {@code clicked} runs, on a thread of its own, if the person clicks it. A newer notice
+         * replaces one still showing. Any thread.
+         */
+        void notice(String title, String text, Runnable clicked);
+
         /** What the caller should know about how it is shown (that it is not, here); empty when nothing. */
         String note();
 
@@ -79,6 +86,10 @@ public interface Tray {
         return new Icon() {
             @Override
             public void tooltip(String text) {
+            }
+
+            @Override
+            public void notice(String title, String text, Runnable clicked) {
             }
 
             @Override

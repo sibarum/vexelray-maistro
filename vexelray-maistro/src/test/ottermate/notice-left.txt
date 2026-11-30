@@ -1,0 +1,10 @@
+await composer
+click composer
+type clean the build
+key ENTER
+await status.agent waiting for you: Bash
+key CTRL+N
+await status.message New conversation
+await status.host running
+settle
+shot target/notice-left.png

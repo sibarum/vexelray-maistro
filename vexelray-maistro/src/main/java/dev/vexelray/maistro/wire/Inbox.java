@@ -16,9 +16,12 @@ public final class Inbox {
     private Inbox() {
     }
 
-    /** Show conversation {@code conversation}: its host's icon's Open in Maistro was chosen. Answered by {@link Showing}. */
+    /**
+     * Show conversation {@code conversation}: its host's icon's Open in Maistro was chosen, or, {@code onAsk}, its
+     * notice of an ask was clicked, and the strand holding the ask is to be shown. Answered by {@link Showing}.
+     */
     @IntrabufMessage(name = "maistro.Show", id = 2200, compat = Compat.BACKWARD)
-    public record Show(@Field(nonNull = true) String conversation) {
+    public record Show(@Field(nonNull = true) String conversation, boolean onAsk) {
     }
 
     /** The window took the {@link Show}, and is opening the conversation. */

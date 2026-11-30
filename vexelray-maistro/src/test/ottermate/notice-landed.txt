@@ -1,0 +1,7 @@
+await status.message Opening
+await status.host running
+await status.agent waiting for you: Bash
+settle
+find clean the build
+find Allow
+shot target/notice-landed.png

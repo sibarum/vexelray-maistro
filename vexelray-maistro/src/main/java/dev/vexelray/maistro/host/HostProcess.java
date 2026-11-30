@@ -1,6 +1,7 @@
 package dev.vexelray.maistro.host;
 
 import dev.vexelray.gui.core.app.AppHome;
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.spi.Detacher;
 import dev.vexelray.maistro.spi.Tray;
 import dev.vexelray.maistro.tools.Toolset;
@@ -238,13 +239,31 @@ public final class HostProcess {
         return "Maistro · " + (title.isBlank() ? "a new conversation" : title);
     }
 
+    /** What the icon says when the pointer rests on it, {@code waiting} for an answer to an ask or not (slice 4b). */
+    static String tooltip(String title, boolean waiting) {
+        return waiting ? "Waiting for you · " + tooltip(title) : tooltip(title);
+    }
+
+    /** What the notice of {@code ask} says under its title: the tool, its first line, and the branch if on one. */
+    static String noticeText(SessionState.WaitingAsk ask) {
+        String detail = ask.detail().strip();
+        int nl = detail.indexOf('\n');
+        String first = nl < 0 ? detail : detail.substring(0, nl).strip();
+        String text = "Waiting for you: " + ask.tool() + (first.isEmpty() ? "" : " · " + first);
+        return SessionState.MAIN.equals(ask.strand()) ? text : text + " (on a branch)";
+    }
+
     /**
      * The arguments that start a window on {@code conversation} with {@code launch}: what Open in Maistro starts this
-     * program with.
+     * program with; {@code onAsk}, on its waiting ask, as clicking the notice of one does.
      */
-    static List<String> windowArguments(String conversation, Launch launch) {
-        return List.of("--open=" + conversation, "--claude=" + launch.claude(), "--model=" + launch.model(),
-                "--permissionMode=" + launch.permissionMode(), "--cwd=" + launch.cwd());
+    static List<String> windowArguments(String conversation, Launch launch, boolean onAsk) {
+        List<String> args = new ArrayList<>(List.of("--open=" + conversation, "--claude=" + launch.claude(),
+                "--model=" + launch.model(), "--permissionMode=" + launch.permissionMode(), "--cwd=" + launch.cwd()));
+        if (onAsk) {
+            args.add("--openOnAsk=true");
+        }
+        return List.copyOf(args);
     }
 
     /**
@@ -257,7 +276,7 @@ public final class HostProcess {
         Tray.Icon icon;
         try {
             List<Tray.Item> menu = List.of(
-                    new Tray.Item(OPEN, () -> openInMaistro(windows, conversation, launch)),
+                    new Tray.Item(OPEN, () -> openInMaistro(windows, conversation, launch, false)),
                     new Tray.Item(STOP, server::stop));
             icon = Tray.current().show(iconName(conversation), iconFile(dir, iconResource),
                     tooltip(server.state().meta().title()), menu);
@@ -270,7 +289,21 @@ public final class HostProcess {
         } else {
             LOG.info("the session host's icon is in the notification area");
         }
-        server.onTitle(title -> icon.tooltip(tooltip(title)));
+        // The tooltip says the title, and whether an ask waits; each changes on its own, so both are kept here.
+        AtomicReference<String> title = new AtomicReference<>("");
+        AtomicBoolean waiting = new AtomicBoolean();
+        server.onTitle(t -> {
+            title.set(t);
+            icon.tooltip(tooltip(t, waiting.get()));
+        });
+        // An ask waiting with no window attached (slice 4b): a notice, which opens the conversation on it when clicked.
+        server.onAsks(
+                ask -> icon.notice(tooltip(title.get()), noticeText(ask),
+                        () -> openInMaistro(windows, conversation, launch, true)),
+                w -> {
+                    waiting.set(w);
+                    icon.tooltip(tooltip(title.get(), w));
+                });
         return icon;
     }
 
@@ -293,10 +326,10 @@ public final class HostProcess {
     /**
      * Open in Maistro (slice 4a): the newest window running with this launch is asked to show this conversation and
      * brought to the front ({@link WindowInbox}); with none, a window is started on it, as this program with
-     * {@link #windowArguments}.
+     * {@link #windowArguments}. With {@code onAsk} (its notice was clicked, slice 4b), on the strand holding the ask.
      */
-    private static void openInMaistro(Path windows, String conversation, Launch launch) {
-        java.util.Optional<HostDiscovery.Entry> told = WindowInbox.show(windows, launch, conversation);
+    private static void openInMaistro(Path windows, String conversation, Launch launch, boolean onAsk) {
+        java.util.Optional<HostDiscovery.Entry> told = WindowInbox.show(windows, launch, conversation, onAsk);
         if (told.isPresent()) {
             long pid = told.get().pid();
             boolean raised = Tray.current().raise(pid);
@@ -306,7 +339,7 @@ public final class HostProcess {
         }
         try {
             List<String> command = new ArrayList<>(HostCommand.current());
-            command.addAll(windowArguments(conversation, launch));
+            command.addAll(windowArguments(conversation, launch, onAsk));
             Process p = new ProcessBuilder(command)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD)

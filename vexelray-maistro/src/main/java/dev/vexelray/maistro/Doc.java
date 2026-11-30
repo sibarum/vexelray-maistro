@@ -45,9 +45,10 @@ import java.util.function.UnaryOperator;
  * @param library the list of saved conversations, when it is open
  * @param account    whether Claude Code is signed in
  * @param connection whether this window is attached to a session host
+ * @param landOnAsk  whether the session coming in is to be shown on its first waiting ask ({@link #landed})
  */
 record Doc(SessionState session, String showing, Panes panes, String anchor, String status, Library library,
-           Account account, Connection connection) {
+           Account account, Connection connection, boolean landOnAsk) {
 
     /** The main strand's id. */
     static final String MAIN = SessionState.MAIN;
@@ -58,7 +59,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
 
     static Doc initial() {
         return new Doc(SessionState.startingAt(System.currentTimeMillis()), MAIN, Panes.ALL, "", "",
-                Library.CLOSED, Account.CHECKING, Connection.STARTING);
+                Library.CLOSED, Account.CHECKING, Connection.STARTING, false);
     }
 
     // ---- the session -------------------------------------------------------------------------------------------
@@ -131,7 +132,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
     Doc withSession(UnaryOperator<SessionState> change) {
         SessionState next = change.apply(session);
         return new Doc(next, next.strand(showing).isPresent() ? showing : MAIN, panes, anchor, status, library,
-                account, connection);
+                account, connection, landOnAsk);
     }
 
     /**
@@ -139,7 +140,7 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
      * closed, and {@code says} on the status line; the panes and the account as they are.
      */
     Doc became(SessionState next, String says) {
-        return new Doc(next, MAIN, panes, "", says, Library.CLOSED, account, connection);
+        return new Doc(next, MAIN, panes, "", says, Library.CLOSED, account, connection, false);
     }
 
     /** Change strand {@code id}; unchanged if it has gone (an event from a branch abandoned meanwhile). */
@@ -157,39 +158,61 @@ record Doc(SessionState session, String showing, Panes panes, String anchor, Str
 
     /** Put strand {@code id} on screen; unchanged if there is no such strand. */
     Doc showing(String id) {
-        return strand(id).isPresent() ? new Doc(session, id, panes, anchor, status, library, account, connection) : this;
+        return strand(id).isPresent() ? new Doc(session, id, panes, anchor, status, library, account, connection, landOnAsk) : this;
     }
 
     /** The human picked a node of the map: focus it, and start the next message from it. Unchanged if it is not there. */
     Doc picked(String id) {
         return session.map().graph().contains(id)
-                ? new Doc(session.withMap(m -> m.focused(id)), showing, panes, id, status, library, account, connection)
+                ? new Doc(session.withMap(m -> m.focused(id)), showing, panes, id, status, library, account, connection,
+                        landOnAsk)
                 : this;
     }
 
     /** The next message starts from nowhere in particular. */
     Doc unanchored() {
-        return new Doc(session, showing, panes, "", status, library, account, connection);
+        return new Doc(session, showing, panes, "", status, library, account, connection, landOnAsk);
     }
 
     Doc withAccount(UnaryOperator<Account> change) {
-        return new Doc(session, showing, panes, anchor, status, library, change.apply(account), connection);
+        return new Doc(session, showing, panes, anchor, status, library, change.apply(account), connection, landOnAsk);
     }
 
     Doc withLibrary(UnaryOperator<Library> change) {
-        return new Doc(session, showing, panes, anchor, status, change.apply(library), account, connection);
+        return new Doc(session, showing, panes, anchor, status, change.apply(library), account, connection, landOnAsk);
     }
 
     Doc withPanes(Panes value) {
-        return new Doc(session, showing, value, anchor, status, library, account, connection);
+        return new Doc(session, showing, value, anchor, status, library, account, connection, landOnAsk);
     }
 
     Doc withStatus(String value) {
-        return new Doc(session, showing, panes, anchor, value, library, account, connection);
+        return new Doc(session, showing, panes, anchor, value, library, account, connection, landOnAsk);
+    }
+
+    /**
+     * Opened for an ask (slice 4b: a host's notice was clicked): once the host's session is in ({@link #landed}), the
+     * strand holding the first ask waiting is put on screen, so Allow and Deny are there.
+     */
+    Doc landingOnAsk() {
+        return new Doc(session, showing, panes, anchor, status, library, account, connection, true);
+    }
+
+    /**
+     * Land, if landing on an ask: show the strand of the first ask waiting (a branch's, if that is where it is), and
+     * stop landing. One answered meanwhile leaves the strand on screen as it was.
+     */
+    Doc landed() {
+        if (!landOnAsk) {
+            return this;
+        }
+        String target = session.waitingAsks().stream().map(SessionState.WaitingAsk::strand).findFirst()
+                .filter(s -> strand(s).isPresent()).orElse(showing);
+        return new Doc(session, target, panes, anchor, status, library, account, connection, false);
     }
 
     Doc withConnection(Connection value) {
-        return new Doc(session, showing, panes, anchor, status, library, account, value);
+        return new Doc(session, showing, panes, anchor, status, library, account, value, landOnAsk);
     }
 
     /** Which of the three panes are on show. Each toggles on its own; the map takes whatever room is left. */

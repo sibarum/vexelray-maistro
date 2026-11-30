@@ -32,27 +32,28 @@ class WindowInboxTest {
     void aHostAsksTheRunningWindowToShowAConversation() throws Exception {
         List<String> shown = new CopyOnWriteArrayList<>();
         Path folder;
-        try (WindowInbox inbox = WindowInbox.listen(windows(), LAUNCH, shown::add)) {
+        try (WindowInbox inbox = WindowInbox.listen(windows(), LAUNCH, (c, onAsk) -> shown.add(onAsk ? c + " on its ask" : c))) {
             List<HostDiscovery.Entry> live = HostDiscovery.live(HostDiscovery.WINDOW, windows());
             assertEquals(1, live.size(), "the window says where its inbox is");
             assertEquals(ProcessHandle.current().pid(), live.getFirst().pid());
             assertEquals(inbox.endpoint(), live.getFirst().endpoint());
             folder = live.getFirst().dir();
 
-            Optional<HostDiscovery.Entry> told = WindowInbox.show(windows(), LAUNCH, "20261129-101500-ab12");
+            Optional<HostDiscovery.Entry> told = WindowInbox.show(windows(), LAUNCH, "20261129-101500-ab12", false);
             assertTrue(told.isPresent(), "it took it");
-            assertEquals(List.of("20261129-101500-ab12"), shown);
+            assertTrue(WindowInbox.show(windows(), LAUNCH, "20261129-101500-cd34", true).isPresent());
+            assertEquals(List.of("20261129-101500-ab12", "20261129-101500-cd34 on its ask"), shown);
         }
         assertTrue(HostDiscovery.live(HostDiscovery.WINDOW, windows()).isEmpty(), "closed, it is found no more");
         assertFalse(Files.exists(folder), "and its folder, its alone, is gone");
-        assertTrue(WindowInbox.show(windows(), LAUNCH, "x").isEmpty(), "with no window running, nobody is told");
+        assertTrue(WindowInbox.show(windows(), LAUNCH, "x", false).isEmpty(), "with no window running, nobody is told");
     }
 
     @Test
     void aWindowStartedOnAnotherLaunchIsNotAsked() throws Exception {
         List<String> shown = new CopyOnWriteArrayList<>();
-        try (WindowInbox inbox = WindowInbox.listen(windows(), LAUNCH, shown::add)) {
-            assertTrue(WindowInbox.show(windows(), new Launch("other-claude.exe", "", "", ""), "x").isEmpty());
+        try (WindowInbox inbox = WindowInbox.listen(windows(), LAUNCH, (c, onAsk) -> shown.add(c))) {
+            assertTrue(WindowInbox.show(windows(), new Launch("other-claude.exe", "", "", ""), "x", false).isEmpty());
             assertTrue(shown.isEmpty());
         }
     }
@@ -63,7 +64,7 @@ class WindowInboxTest {
         Files.writeString(stale.resolve("window.info"), "protocol=" + HostDiscovery.WINDOW.protocol()
                 + "\npid=12345\nstarted=x\nendpoint=uds:/gone\n");
         Files.writeString(stale.resolve("window.lock"), "");
-        assertTrue(WindowInbox.show(windows(), new Launch("", "", "", ""), "x").isEmpty());
+        assertTrue(WindowInbox.show(windows(), new Launch("", "", "", ""), "x", false).isEmpty());
         assertFalse(Files.exists(stale), "its files and its folder are cleared");
     }
 }

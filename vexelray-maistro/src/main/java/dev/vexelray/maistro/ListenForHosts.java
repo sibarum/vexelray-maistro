@@ -26,7 +26,7 @@ public final class ListenForHosts {
         WindowInbox inbox;
         try {
             inbox = WindowInbox.listen(request.windows(), request.launch(),
-                    conversation -> asks.send(new Work.ShowAsked(conversation)));
+                    (conversation, onAsk) -> asks.send(new Work.ShowAsked(conversation, onAsk)));
         } catch (IOException e) {
             return new Work.InboxClosed(e.getMessage());
         }

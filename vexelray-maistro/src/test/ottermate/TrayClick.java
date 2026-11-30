@@ -17,16 +17,18 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  * source file:
  *
  * <pre>
- * java --enable-native-access=ALL-UNNAMED TrayClick.java &lt;conversation id&gt; find|open|stop
+ * java --enable-native-access=ALL-UNNAMED TrayClick.java &lt;conversation id&gt; find|open|stop|notice
  * </pre>
  *
- * {@code find} only says whether the icon is there. Exit 0 when the icon was found (and told), 1 when it was not.
+ * {@code notice} posts the icon's callback message as clicking its notice does ({@code NIN_BALLOONUSERCLICK}), which
+ * runs what the notice shown last was given. {@code find} only says whether the icon is there.
+ * Exit 0 when the icon was found (and told), 1 when it was not.
  */
 public class TrayClick {
 
     public static void main(String[] args) throws Throwable {
         if (args.length != 2) {
-            System.err.println("usage: TrayClick <conversation id> find|open|stop");
+            System.err.println("usage: TrayClick <conversation id> find|open|stop|notice");
             System.exit(2);
         }
         Linker linker = Linker.nativeLinker();
@@ -47,13 +49,16 @@ public class TrayClick {
         long item = switch (args[1]) {
             case "open" -> 1;
             case "stop" -> 2;
+            case "notice" -> 3;
             default -> 0;
         };
         if (item == 0) {
             System.out.println("icon found for " + args[0]);
             return;
         }
-        int ok = (int) post.invokeExact(hwnd, 0x0111, item, 0L);
+        int ok = args[1].equals("notice")
+                ? (int) post.invokeExact(hwnd, 0x8000 + 1, 0L, (long) 0x0405) // WM_APP + 1, NIN_BALLOONUSERCLICK
+                : (int) post.invokeExact(hwnd, 0x0111, item, 0L);
         System.out.println((ok != 0 ? "chose " : "could not choose ") + args[1] + " on the icon for " + args[0]);
         System.exit(ok != 0 ? 0 : 1);
     }

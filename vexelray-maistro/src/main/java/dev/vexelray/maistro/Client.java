@@ -119,6 +119,8 @@ final class Client implements AutoCloseable {
     private final String claude;
     /** The conversation to open on first: {@code --open}'s id, or empty. */
     private final String first;
+    /** Whether {@link #first} is to be shown on its waiting ask ({@code --openOnAsk}): its host's notice was clicked. */
+    private final boolean firstOnAsk;
     private final AtomicLong attempts = new AtomicLong();
     private final AtomicLong checks = new AtomicLong();
     private final AtomicLong signIns = new AtomicLong();
@@ -135,17 +137,19 @@ final class Client implements AutoCloseable {
      *
      * @param claude the CLI the account is checked with; empty to find it
      * @param first  the conversation the window opens on ({@code --open}); empty for the newest running
+     * @param onAsk  whether to show {@code first} on its waiting ask ({@code --openOnAsk})
      */
-    Client(Model model, HostOpener opener, String claude, String first) {
+    Client(Model model, HostOpener opener, String claude, String first, boolean onAsk) {
         this.model = model;
         this.opener = opener;
         this.claude = claude;
         this.first = first == null ? "" : first.strip();
+        this.firstOnAsk = onAsk && !this.first.isEmpty();
     }
 
-    /** As {@link #Client(Model, HostOpener, String, String)}, opening on the newest running conversation. */
+    /** As {@link #Client(Model, HostOpener, String, String, boolean)}, opening on the newest running conversation. */
     Client(Model model, HostOpener opener, String claude) {
-        this(model, opener, claude, "");
+        this(model, opener, claude, "", false);
     }
 
     /** The conversation the window opens on: {@code --open}'s, else the newest running. Once the window is open. */
@@ -153,7 +157,7 @@ final class Client implements AutoCloseable {
         if (first.isEmpty()) {
             open("");
         } else {
-            openConversation(first, "Opening the conversation…");
+            openConversation(first, "Opening the conversation…", firstOnAsk);
         }
     }
 
@@ -506,7 +510,7 @@ final class Client implements AutoCloseable {
      * conversation on screen is left as it is: its host goes on, mid-turn or not, and Ctrl+O lists it as running.
      */
     void newConversation() {
-        openConversation(RemoteHost.newConversationId(), "New conversation");
+        openConversation(RemoteHost.newConversationId(), "New conversation", false);
     }
 
     /**
@@ -517,20 +521,35 @@ final class Client implements AutoCloseable {
      * @return whether it switched
      */
     boolean openConversation(String id) {
+        return openConversation(id, false);
+    }
+
+    /**
+     * As {@link #openConversation(String)}, and with {@code onAsk} lands on the strand holding the conversation's
+     * waiting ask once its snapshot is in (docs/sessions.md, slice 4b): its host's notice was clicked. On the one on
+     * screen while attached, that is at once.
+     *
+     * @return whether it switched
+     */
+    boolean openConversation(String id, boolean onAsk) {
         Doc d = model.doc();
         if (id.equals(d.meta().id()) && d.connection().isAttached()) {
+            if (onAsk) {
+                model.change(doc -> doc.landingOnAsk().landed());
+            }
             return false;
         }
-        openConversation(id, "Opening the conversation…");
+        openConversation(id, "Opening the conversation…", onAsk);
         return true;
     }
 
     /**
      * Leave the conversation on screen and open {@code id}: the window clears to it, named but empty, says
      * {@code says}, and the host's snapshot fills it in once attached. A message held for the one left is dropped, since
-     * it was said to that conversation, and the status line says so.
+     * it was said to that conversation, and the status line says so. With {@code onAsk}, its snapshot lands it on the
+     * strand holding its waiting ask.
      */
-    private void openConversation(String id, String says) {
+    private void openConversation(String id, String says, boolean onAsk) {
         Link was;
         int dropped;
         synchronized (this) {
@@ -548,7 +567,7 @@ final class Client implements AutoCloseable {
         String status = dropped == 0 ? says
                 : says + " (" + dropped + (dropped == 1 ? " message" : " messages")
                         + " said while the last was starting did not go)";
-        model.change(doc -> doc.became(empty, status));
+        model.change(doc -> onAsk ? doc.became(empty, status).landingOnAsk() : doc.became(empty, status));
         open(id);
     }
 

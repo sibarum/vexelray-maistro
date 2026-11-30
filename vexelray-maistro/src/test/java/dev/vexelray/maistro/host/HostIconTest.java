@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.host;
 
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.spi.Tray;
 import org.junit.jupiter.api.Test;
 
@@ -24,8 +25,21 @@ class HostIconTest {
         Launch launch = new Launch("C:/x/claude.exe", "opus", "acceptEdits", "C:/work");
         assertEquals(List.of("--open=20261129-101500-ab12", "--claude=C:/x/claude.exe", "--model=opus",
                 "--permissionMode=acceptEdits", "--cwd=C:/work"),
-                HostProcess.windowArguments("20261129-101500-ab12", launch));
+                HostProcess.windowArguments("20261129-101500-ab12", launch, false));
+        assertEquals("--openOnAsk=true",
+                HostProcess.windowArguments("20261129-101500-ab12", launch, true).getLast(),
+                "clicking the notice of an ask opens it on the ask");
         assertEquals(List.of(HostProcess.OPEN, HostProcess.STOP), List.of("Open in Maistro", "Stop"));
+    }
+
+    @Test
+    void anAskWaitingShowsOnTheIcon() {
+        assertEquals("Waiting for you · Maistro · Fix the build", HostProcess.tooltip("Fix the build", true));
+        assertEquals("Maistro · Fix the build", HostProcess.tooltip("Fix the build", false));
+        assertEquals("Waiting for you: Bash · rm -rf build", HostProcess.noticeText(
+                new SessionState.WaitingAsk(SessionState.MAIN, "r1", "Bash", "  rm -rf build\nand more")));
+        assertEquals("Waiting for you: Edit (on a branch)", HostProcess.noticeText(
+                new SessionState.WaitingAsk("b1", "r2", "Edit", "")));
     }
 
     @Test

@@ -68,6 +68,8 @@ final class Fold {
                         + (after.meta().title().isEmpty() ? "(untitled)" : after.meta().title())));
         extra(Wire.STATUS, (before, after, e) -> after.withStatus(e.text()));
         // The host was told to go: paused, and not taken for a host that died when it goes.
+        // Opened for an ask: the snapshot is the session, so it is now that the ask's strand can be put on screen.
+        extra(Wire.SNAPSHOT, (before, after, e) -> after.landed());
         extra(Wire.STOPPING, (before, after, e) -> after.withConnection(Doc.Connection.paused("Stopped."))
                 .withStatus("Stopped. Resume carries on with this conversation in a new session host."));
     }

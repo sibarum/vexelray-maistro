@@ -130,13 +130,14 @@ final class Actions {
     /**
      * A session host's icon asked this window to show {@code conversation} (Open in Maistro): it does, closing the list
      * if it is open, and puts the keyboard in the composer. The conversation on screen goes on in its host. Raising the
-     * window is the host's, which has the right to just then (framework-notes FN-17).
+     * window is the host's, which has the right to just then (framework-notes FN-17). With {@code onAsk} (the host's
+     * notice of an ask was clicked, slice 4b), it lands on the strand holding the ask, so Allow and Deny are on screen.
      */
-    void showAsked(String conversation) {
+    void showAsked(String conversation, boolean onAsk) {
         if (model.doc().library().open()) {
             model.change(d -> d.withLibrary(l -> Doc.Library.CLOSED));
         }
-        client.openConversation(conversation);
+        client.openConversation(conversation, onAsk);
         ui.conversation().focusComposer();
     }
 

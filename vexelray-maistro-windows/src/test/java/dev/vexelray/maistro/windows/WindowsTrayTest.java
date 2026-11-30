@@ -68,6 +68,25 @@ class WindowsTrayTest {
     }
 
     @Test
+    void clickingANoticeRunsWhatItWasGiven() throws Throwable {
+        String name = "maistro-tray-test-" + UUID.randomUUID();
+        CountDownLatch clicked = new CountDownLatch(1);
+        Tray.Icon icon = new WindowsTray().show(name, null, "Maistro · a test", List.of(new Tray.Item("Open", () -> { })));
+        try {
+            // Not icon.notice: that is a real toast on the screen at every build. The click is the same path.
+            WindowsTray.whenNoticeClicked(icon, clicked::countDown);
+            long hwnd = find(name);
+            assertTrue(hwnd != 0);
+            int posted = (int) POST_MESSAGE.invokeExact(MemorySegment.ofAddress(hwnd), WindowsTray.CALLBACK, 0L,
+                    (long) WindowsTray.NIN_BALLOONUSERCLICK);
+            assertTrue(posted != 0);
+            assertTrue(clicked.await(5, TimeUnit.SECONDS), "the notice's click ran what it was given");
+        } finally {
+            icon.close();
+        }
+    }
+
+    @Test
     void raisingAProcessWithNoWindowRaisesNothing() {
         assertTrue(!new WindowsTray().raise(ProcessHandle.current().pid()), "this test JVM has no window to raise");
         assertTrue(!new WindowsTray().raise(0), "nor has a process that is not one");

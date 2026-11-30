@@ -87,6 +87,28 @@ public record SessionState(Meta meta, List<Strand> strands, MapState map) {
         return Optional.empty();
     }
 
+    /**
+     * An ask waiting on the person: an agent stopped to ask permission to run a tool.
+     *
+     * @param strand the strand it is in: the main one, or a branch
+     * @param askId  what an answer names
+     * @param tool   the tool it would run
+     * @param detail what it would do, in a line ({@code rm -rf build})
+     */
+    public record WaitingAsk(String strand, String askId, String tool, String detail) {
+    }
+
+    /** Every ask waiting on the person, strand by strand, oldest first. */
+    public List<WaitingAsk> waitingAsks() {
+        List<WaitingAsk> out = new ArrayList<>();
+        for (Strand s : strands) {
+            for (dev.vexelray.maistro.chat.Turn t : s.transcript().asking()) {
+                out.add(new WaitingAsk(s.id(), t.askId(), t.title(), t.text()));
+            }
+        }
+        return out;
+    }
+
     /** Some strand's agent has a turn in progress. */
     public boolean anyBusy() {
         for (Strand s : strands) {

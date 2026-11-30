@@ -7,6 +7,7 @@ import dev.vexelray.maistro.host.Host;
 import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Launch;
 import dev.vexelray.maistro.session.SessionFold;
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.tools.McpServer;
 import dev.vexelray.maistro.tools.Toolset;
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -241,13 +243,53 @@ class ConnectionTest {
         assertTrue(client.awaitAttached());
 
         Model other = new Model();
-        try (Client second = new Client(other, hosts, "", wanted)) {
+        try (Client second = new Client(other, hosts, "", wanted, false)) {
             second.openFirst();
             assertTrue(second.awaitAttached());
             assertTrue(second.sync());
             assertEquals(wanted, other.doc().meta().id(), "--open's conversation, not the newest");
             assertEquals("the one to open", other.doc().transcript().turns().getFirst().text());
         }
+    }
+
+    @Test
+    void anAskWaitingWithNoWindowIsToldOnceAndOpeningOnItLandsThere() throws Exception {
+        attached();
+        HostServer first = hosts.current();
+        List<SessionState.WaitingAsk> told = new CopyOnWriteArrayList<>();
+        List<Boolean> waits = new CopyOnWriteArrayList<>();
+        first.onAsks(told::add, waits::add);
+        client.send("clean up");
+        assertTrue(client.sync());
+        feed(new AgentEvent.ToolUse("m1", "tu1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), ""));
+        feed(new AgentEvent.PermissionRequest("r1", "Bash", Json.parse("{\"command\":\"rm -rf build\"}"), "tu1",
+                Json.parse("{}")));
+        assertTrue(told.isEmpty(), "a window is attached: it shows the ask itself");
+        assertEquals(List.of(false, true), waits, "but the icon hears that an ask waits");
+        String id = model.doc().meta().id();
+
+        client.newConversation();
+        assertTrue(client.awaitAttached());
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (told.isEmpty() && System.nanoTime() < until) {
+            Thread.sleep(5);
+        }
+        assertEquals(1, told.size(), "the window left with the ask waiting: told of it");
+        assertEquals(SessionState.MAIN, told.getFirst().strand());
+        assertEquals("Bash", told.getFirst().tool());
+
+        assertTrue(client.openConversation(id, true));
+        assertTrue(client.awaitAttached());
+        assertTrue(client.sync());
+        assertEquals(id, model.doc().meta().id());
+        assertEquals(Doc.MAIN, model.doc().showing(), "on the strand holding the ask");
+        assertFalse(model.doc().landOnAsk(), "landed");
+        assertEquals(1, model.doc().transcript().asking().size(), "with Allow and Deny there");
+
+        client.newConversation();
+        assertTrue(client.awaitAttached());
+        Thread.sleep(50);
+        assertEquals(1, told.size(), "the same ask is told of once");
     }
 
     @Test

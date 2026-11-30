@@ -28,7 +28,9 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -315,6 +317,7 @@ public final class HostServer implements Events, SessionHost {
     private synchronized void detach(PeerId peer) {
         if (attached.remove(peer)) {
             LOG.info("client {} detached", peer.handle());
+            checkAsks();
         }
     }
 
@@ -363,6 +366,57 @@ public final class HostServer implements Events, SessionHost {
         // listed (Ctrl+O), and a host that dies mid-turn leaves what was asked.
         if (keeper != null && (!state.anyBusy() || type == Wire.HUMAN_SAID)) {
             keeper.offer(state);
+        }
+        checkAsks();
+    }
+
+    /** Told of each ask that waits with no client attached; null for nobody. */
+    private volatile Consumer<SessionState.WaitingAsk> unattended;
+    /** Told whether any ask waits, each time that changes; null for nobody. */
+    private volatile Consumer<Boolean> waits;
+    /** The asks already told of, so each is told once. Guarded by this. */
+    private final Set<String> toldAsks = new HashSet<>();
+    /** Whether an ask waited, when last told. Guarded by this. */
+    private boolean waitedLast;
+
+    /**
+     * Tell {@code unattended} of each ask that waits while no client is attached, once for each ask (slice 4b): as it
+     * opens with nobody attached, or as the last client leaves while it waits. And tell {@code waiting} whether any ask
+     * waits, now and each time that changes. Both are called under this server's lock, on the thread that made the
+     * event or saw the client leave, so they must return at once (the icon's notice and tooltip).
+     */
+    public void onAsks(Consumer<SessionState.WaitingAsk> unattended, Consumer<Boolean> waiting) {
+        synchronized (this) {
+            this.unattended = unattended;
+            this.waits = waiting;
+            waiting.accept(waitedLast);
+            checkAsks();
+        }
+    }
+
+    /** Tell the watchers what changed in the asks waiting, and in whether anyone is attached. Under this lock. */
+    private void checkAsks() {
+        List<SessionState.WaitingAsk> waiting = state.waitingAsks();
+        boolean waitsNow = !waiting.isEmpty();
+        Consumer<Boolean> w = waits;
+        if (w != null && waitsNow != waitedLast) {
+            w.accept(waitsNow);
+        }
+        waitedLast = waitsNow;
+        Set<String> open = new HashSet<>();
+        for (SessionState.WaitingAsk a : waiting) {
+            open.add(a.askId());
+        }
+        toldAsks.retainAll(open);
+        Consumer<SessionState.WaitingAsk> u = unattended;
+        if (u == null || !attached.isEmpty()) {
+            return;
+        }
+        for (SessionState.WaitingAsk a : waiting) {
+            if (toldAsks.add(a.askId())) {
+                LOG.info("an ask waits with no window attached: {} {}", a.tool(), a.detail());
+                u.accept(a);
+            }
         }
     }
 
