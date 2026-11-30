@@ -27,6 +27,22 @@ public record Suggestion(String what, String scope, boolean persistent, JsonValu
         return what + " · " + scope;
     }
 
+    /**
+     * The folders this lets the agent work in: those of an {@code addDirectories} ("Allow working in ..."), as the
+     * CLI named them; none for any other kind.
+     */
+    public List<String> directories() {
+        List<String> dirs = new ArrayList<>();
+        if (update.get("type").asString().equals("addDirectories")) {
+            for (JsonValue d : update.get("directories").items()) {
+                if (!d.asString().isEmpty()) {
+                    dirs.add(d.asString());
+                }
+            }
+        }
+        return dirs;
+    }
+
     /** The suggestions of a request that can be offered, in the CLI's order. */
     public static List<Suggestion> offered(JsonValue suggestions) {
         List<Suggestion> out = new ArrayList<>();

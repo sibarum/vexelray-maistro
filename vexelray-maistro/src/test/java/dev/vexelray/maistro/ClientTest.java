@@ -44,7 +44,7 @@ class ClientTest {
     void setUp() {
         Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
         server = HostServer.start("client-test-" + UUID.randomUUID(),
-                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, queued::add, null);
+                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), desk -> tools, queued::add, null);
         model = new Model();
         client = Client.connect(model, server.endpoint(), home.resolve("no-claude.exe").toString());
     }

@@ -60,6 +60,7 @@ file.
 | --- | --- |
 | `maistro` | the running VexelRay applications: `apps`, `tree`, `find`, `shot`, as today |
 | `maistro-fs` | files and folders, the journal, undo, locks and blast radius |
+| `maistro-session` | the session: its assets (`assets`, `add_asset`, `remove_asset`, `note_asset`), and later its data |
 | `maistro-diff` | making and applying diffs |
 | `maistro-git` | git, without a shell |
 | `maistro-web` | a headless browser |
@@ -415,7 +416,8 @@ allows more.
 
 1. Several servers in one `Toolset`; strict `Codec` and structured results; `stat`, `list`, `tree`, `read`,
    `search`.
-2. `Journal`; `write`, `edit`, `undo`, `history`.
+2. `Journal`; `write`, `edit`, `undo`, `history`. They write only in the working folder and the session's folder
+   assets (`Assets.writable()`, [sessions.md](sessions.md) slice 5).
 3. Diffs: `diff`, `check`, `patch`, in both forms, all-or-nothing across files.
 4. `move`, `copy`, `delete`, `mkdir`.
 5. `run`, with `WindowsArgs` and its table test. Git needs its launcher.

@@ -368,6 +368,11 @@ the agent started with `--add-dir`). Stop the host (`TrayClick <id> stop`), then
 agent started has it started again with `--resume` before the next message ("starting strand main's Claude Code
 again" in the host's log).
 
+The agent's side is checked with `fake-claude-assets.cmd`, `--host=local` and a home of its own. `assets-agent.txt` has
+the agent call `add_asset` through the permission prompt (the row comes up marked "agent", with its note), then
+answers a Bash ask with "Allow working in src/main", which lists that folder as yours. The next message starts the
+agent again with both folders as `--add-dir`; what `add_asset` answered is in `target/fake-claude-stdin.txt`.
+
 `ottermate` kills the application when a script ends, and a script cannot close its window, so nothing that runs
 at shutdown is seen in these checks.
 

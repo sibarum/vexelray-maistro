@@ -2,6 +2,7 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.archive.ConversationFiles;
 import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.session.MapState;
 import dev.vexelray.maistro.session.Meta;
 import dev.vexelray.maistro.session.SessionCodec;
@@ -29,6 +30,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -88,12 +90,12 @@ public final class HostServer implements Events, SessionHost {
     /** The clients hearing events. Guarded by this. */
     private final Set<PeerId> attached = new LinkedHashSet<>();
 
-    private HostServer(Conduit conduit, Launch launch, Toolset toolset, Executor work, ExecutorService owned,
-                       Path folder, Keeper keeper) {
+    private HostServer(Conduit conduit, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+                       ExecutorService owned, Path folder, Keeper keeper) {
         this.conduit = conduit;
         this.owned = owned;
         this.keeper = keeper;
-        this.host = new Host(launch, toolset, this, work);
+        this.host = new Host(launch, tools, this, work);
         if (folder != null) {
             // A session folder is named by its conversation's id, so a new one is that conversation from the start.
             long now = System.currentTimeMillis();
@@ -121,62 +123,68 @@ public final class HostServer implements Events, SessionHost {
     }
 
     /**
-     * Start a host serving at {@code name} in this process's in-VM switch, with {@code toolset} for its agents: the
-     * window's own host when it runs one in its process ({@code --host=local}), and a test's. It owns the toolset
-     * from here, and closes it. Its processes are started and written to on virtual threads of its own.
+     * Start a host serving at {@code name} in this process's in-VM switch, with the toolset {@code tools} makes from its
+     * assets for its agents: the window's own host when it runs one in its process ({@code --host=local}), and a
+     * test's. It owns that toolset, and closes it. Its processes are started and written to on virtual threads of its own.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset, Path folder) {
+    public static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return start(name, launch, toolset, threads, threads, folder);
+        return start(name, launch, tools, threads, threads, folder);
     }
 
     /**
-     * As {@link #start(String, Launch, Toolset, Path)}, with the host's processes started and written to on
+     * As {@link #start(String, Launch, Function, Path)}, with the host's processes started and written to on
      * {@code work}: for a test that runs that work itself, when it chooses. {@code folder} null keeps nothing.
      */
-    public static HostServer start(String name, Launch launch, Toolset toolset, Executor work, Path folder) {
-        return start(name, launch, toolset, work, null, folder);
+    public static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+                                   Path folder) {
+        return start(name, launch, tools, work, null, folder);
     }
 
-    private static HostServer start(String name, Launch launch, Toolset toolset, Executor work,
+    private static HostServer start(String name, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
                                     ExecutorService owned, Path folder) {
         String endpoint = Endpoint.local(name);
-        return open(LocalTransport.listening(name), () -> endpoint, launch, toolset, work, owned, folder);
+        return open(LocalTransport.listening(name), () -> endpoint, launch, tools, work, owned, folder);
     }
 
     /**
      * Start a host serving on the Unix-domain socket {@code socket}, or on a loopback TCP port when that path is too
      * long for {@code AF_UNIX}: a host in a process of its own (docs/sessions.md, slice 2), or a test of one. A stale
-     * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset from
-     * here, and closes it.
+     * socket file left by a host that crashed is cleared; a live one there is a failure. It owns the toolset
+     * {@code tools} makes, and closes it.
      */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Path folder) {
+    public static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Path folder) {
         ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
-        return listen(socket, launch, toolset, threads, threads, folder);
+        return listen(socket, launch, tools, threads, threads, folder);
     }
 
     /**
-     * As {@link #listen(Path, Launch, Toolset, Path)}, with the host's processes started and written to on
+     * As {@link #listen(Path, Launch, Function, Path)}, with the host's processes started and written to on
      * {@code work}. {@code folder} null keeps nothing.
      */
-    public static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work, Path folder) {
-        return listen(socket, launch, toolset, work, null, folder);
+    public static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
+                                    Path folder) {
+        return listen(socket, launch, tools, work, null, folder);
     }
 
-    private static HostServer listen(Path socket, Launch launch, Toolset toolset, Executor work,
+    private static HostServer listen(Path socket, Launch launch, Function<AssetDesk, Toolset> tools, Executor work,
                                      ExecutorService owned, Path folder) {
         if (!Endpoint.fitsSocket(socket.toAbsolutePath())) {
             LOG.info("{} is longer than an AF_UNIX path may be; listening on loopback TCP", socket.toAbsolutePath());
         }
         Endpoint.Listening l = Endpoint.listening(socket);
-        return open(l.transport(), l.endpoint(), launch, toolset, work, owned, folder);
+        return open(l.transport(), l.endpoint(), launch, tools, work, owned, folder);
     }
 
-    /** The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only then. */
-    private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch, Toolset toolset,
-                                   Executor work, ExecutorService owned, Path folder) {
+    /**
+     * The conduit on {@code transport}, started; {@code endpoint} is read once it has, since a TCP port is known only
+     * then.
+     */
+    private static HostServer open(Transport transport, Supplier<String> endpoint, Launch launch,
+                                   Function<AssetDesk, Toolset> tools, Executor work, ExecutorService owned,
+                                   Path folder) {
         Conduit conduit = new DefaultConduit("maistro-host", transport, Wire.registry());
-        HostServer server = new HostServer(conduit, launch, toolset, work, owned, folder,
+        HostServer server = new HostServer(conduit, launch, tools, work, owned, folder,
                 folder == null ? null : new Keeper(folder, System::currentTimeMillis));
         server.listen();
         server.load(folder);

@@ -69,7 +69,7 @@ class SessionProcessTest {
 
     @Test
     void overAUnixSocketTheConversationIsTheSame() throws Exception {
-        try (HostServer server = HostServer.listen(home.resolve("s").resolve("host.sock"), launch(), tools(),
+        try (HostServer server = HostServer.listen(home.resolve("s").resolve("host.sock"), launch(), desk -> tools(),
                 queued::add, null)) {
             assertTrue(server.endpoint().startsWith("uds:"), server.endpoint());
             conversationOver(server);
@@ -82,7 +82,7 @@ class SessionProcessTest {
         while (deep.toAbsolutePath().toString().length() < 120) {
             deep = deep.resolve("a-folder-deep-enough");
         }
-        try (HostServer server = HostServer.listen(deep.resolve("host.sock"), launch(), tools(), queued::add, null)) {
+        try (HostServer server = HostServer.listen(deep.resolve("host.sock"), launch(), desk -> tools(), queued::add, null)) {
             assertTrue(server.endpoint().startsWith("tcp:"), server.endpoint());
             conversationOver(server);
         }
@@ -90,7 +90,7 @@ class SessionProcessTest {
 
     @Test
     void aWindowLeavingDoesNotEndTheHostAndIsQuietThen() throws Exception {
-        try (HostServer server = HostServer.listen(home.resolve("s").resolve("host.sock"), launch(), tools(),
+        try (HostServer server = HostServer.listen(home.resolve("s").resolve("host.sock"), launch(), desk -> tools(),
                 queued::add, null)) {
             Client client = Client.connect(new Model(), server.endpoint(), "");
             assertTrue(client.sync());

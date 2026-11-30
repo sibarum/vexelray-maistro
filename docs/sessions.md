@@ -3,7 +3,8 @@
 Agreed in outline on 2026-11-28. Slices 1 and 2 are built: the split in one process, then the host as its own process,
 keeping the conversation and sending a snapshot; so is all of slice 3: Stop, paused and Resume from the window and from the host's
 icon, and one host per conversation in its session folder; and all of slice 4: a running window told to show a
-conversation, and the notice of an ask with nobody attached; and slice 5a, the assets as the person keeps them. The rest is not. It sits under [design.md](design.md), whose
+conversation, and the notice of an ask with nobody attached; and slice 5, the assets as the person and the agent keep them, but for the folders' say over the mutating tools,
+which waits for those tools. The rest is not. It sits under [design.md](design.md), whose
 milestones set the order, and it changes three things the other documents assume: where an agent's process lives,
 what a session is, and what the window is. When this and another document disagree, the other is fixed to match.
 
@@ -350,10 +351,16 @@ require:
    a row each (kind, where, a remove button, the note, which a press turns into a field), and a field with Add.
    The working folder is the SESSION section's `folder`, not a row. A running VexelRay application as a kind waits
    for the milestone that drives the apps.
-   *5b, not built: the agent's side.* A `maistro-session` MCP server with `assets` (runs without asking),
-   `add_asset` and `remove_asset` (asked, since a folder widens where the agent may write); "Allow working in
-   <dir>" answered on an ask adds that folder as the person's; and `Assets.writable()`, the working folder and the
-   folder assets, for the journal's mutating tools.
+   *5b built 2026-11-29: the agent's side.* A `maistro-session` MCP server (`tools/SessionTools`) with `assets`
+   and `note_asset`, which run without asking, and `add_asset` and `remove_asset`, which go through the permission
+   prompt, since a folder widens where the agent may work. They change the list through `AssetDesk`, which the host
+   is, so the agent's changes are checked, said and saved as the person's are; a change completes a future, and the
+   tool waits for it (30 s at most) so the agent reads what it came to: what was listed, or why not. The agent may
+   name an asset by another spelling of its path. The agent's refusals are said to it, not on the status line. The
+   host makes its toolset once it exists (`Host` takes a function from its desk to the toolset). "Allow working in
+   <dir>", taken on an ask, adds each folder as the person's, whatever the offer's scope. Left for agent-tools.md
+   slice 2: `Assets.writable()`, the working folder and the folder assets, as where the mutating tools may write;
+   until a tool writes, nothing would call it.
 6. **Session data**: the log and its fold, the context pane's lists, and `maistro-session` for the main agent.
 7. **The fork**, and its measured cost.
 

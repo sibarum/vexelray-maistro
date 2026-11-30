@@ -122,7 +122,7 @@ final class Recipes {
             throw new IllegalArgumentException("--host=" + where + ": expected " + PROCESS + " or " + LOCAL);
         }
         return new HostOpener.InProcess(launch,
-                folder -> Tools.standard(Maistro.APP, cwd, folder.resolve("mcp.json")),
+                (folder, desk) -> Tools.standard(Maistro.APP, cwd, desk, folder.resolve("mcp.json")),
                 home.file("sessions"));
     }
 

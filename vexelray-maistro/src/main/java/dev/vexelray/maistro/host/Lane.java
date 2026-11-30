@@ -6,6 +6,7 @@ import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.ClaudeCli;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
+import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.map.MapProtocol;
 import dev.vexelray.maistro.wire.Down;
@@ -487,6 +488,11 @@ public final class Lane implements AgentListener {
         LOG.info("allowed {} and set up: {}", a.tool(), offer.update().toJson());
         String standing = Host.offerLabel(offer);
         emit(Wire.ASK_SETTLED, seq -> new Up.AskSettled(seq, id, askId, true, standing, a.tool()));
+        // A folder the person let the agent work in is one of the session's assets from now on (docs/sessions.md,
+        // Assets), whatever the offer's scope: so it is shown, saved, and given to every strand's next process.
+        for (String dir : offer.directories()) {
+            host.addAsset(dir, "", Asset.By.PERSON);
+        }
     }
 
     /**

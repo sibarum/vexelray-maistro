@@ -4,7 +4,6 @@ import dev.vexelray.gui.core.app.AppHome;
 import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.spi.Detacher;
 import dev.vexelray.maistro.spi.Tray;
-import dev.vexelray.maistro.tools.Toolset;
 import sibarum.probe.Log;
 import sibarum.probe.Logging;
 
@@ -160,13 +159,12 @@ public final class HostProcess {
                 LOG.warn("--idle={} is not a number of seconds; ending after {}", opts.get("idle"), IDLE);
             }
         }
-        Toolset tools = Tools.standard(app, launch.cwd(), dir.resolve("mcp.json"));
         HostServer server;
         try {
-            server = HostServer.listen(HostDiscovery.socket(dir), launch, tools, dir);
+            server = HostServer.listen(HostDiscovery.socket(dir), launch,
+                    desk -> Tools.standard(app, launch.cwd(), desk, dir.resolve("mcp.json")), dir);
         } catch (RuntimeException e) {
             LOG.error("the session host for " + dir + " could not listen", e);
-            tools.close();
             Logging.flush();
             System.exit(1);
             return;

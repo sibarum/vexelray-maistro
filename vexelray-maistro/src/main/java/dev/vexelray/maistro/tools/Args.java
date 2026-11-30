@@ -1,4 +1,4 @@
-package dev.vexelray.maistro.tools.files;
+package dev.vexelray.maistro.tools;
 
 import dev.vexelray.maistro.agent.JsonValue;
 
@@ -11,14 +11,14 @@ import java.util.Set;
  * or a missing required one is a problem the call reports, never a default quietly put in its place. Problems are
  * gathered, so one answer names them all. The CLI checks the input schema too, but the tool does not rest on that.
  */
-final class Args {
+public final class Args {
 
     private final String tool;
     private final JsonValue args;
     private final List<String> problems = new ArrayList<>();
 
     /** {@code args} for {@code tool}, which takes the names in {@code known} and nothing else. */
-    Args(String tool, JsonValue args, Set<String> known) {
+    public Args(String tool, JsonValue args, Set<String> known) {
         this.tool = tool;
         this.args = args;
         for (String k : args.members().keySet()) {
@@ -30,21 +30,21 @@ final class Args {
     }
 
     /** Whether anything was wrong. */
-    boolean failed() {
+    public boolean failed() {
         return !problems.isEmpty();
     }
 
     /** What was wrong, in one sentence each. */
-    String problems() {
+    public String problems() {
         return tool + ": " + String.join("; ", problems);
     }
 
-    boolean has(String key) {
+    public boolean has(String key) {
         return args.has(key) && !args.get(key).isNull();
     }
 
     /** A string, required. */
-    String string(String key) {
+    public String string(String key) {
         JsonValue v = args.get(key);
         if (!v.isString()) {
             problems.add(v.isNull() ? "'" + key + "' is required" : "'" + key + "' is a string, not " + v.toJson());
@@ -54,12 +54,12 @@ final class Args {
     }
 
     /** A string, or {@code fallback} when absent. */
-    String string(String key, String fallback) {
+    public String string(String key, String fallback) {
         return has(key) ? string(key) : fallback;
     }
 
     /** One of {@code allowed}, or {@code fallback} when absent. */
-    String oneOf(String key, String fallback, List<String> allowed) {
+    public String oneOf(String key, String fallback, List<String> allowed) {
         String s = string(key, fallback);
         if (!allowed.contains(s)) {
             problems.add("'" + key + "' is one of " + String.join(", ", allowed) + ", not '" + s + "'");
@@ -68,7 +68,7 @@ final class Args {
     }
 
     /** A whole number in {@code [min, max]}, or {@code fallback} when absent. */
-    long integer(String key, long fallback, long min, long max) {
+    public long integer(String key, long fallback, long min, long max) {
         if (!has(key)) {
             return fallback;
         }
@@ -87,7 +87,7 @@ final class Args {
     }
 
     /** True or false, or {@code fallback} when absent. */
-    boolean bool(String key, boolean fallback) {
+    public boolean bool(String key, boolean fallback) {
         if (!has(key)) {
             return fallback;
         }
@@ -100,7 +100,7 @@ final class Args {
     }
 
     /** An array of strings, required, of {@code min} to {@code max} items. */
-    List<String> strings(String key, int min, int max) {
+    public List<String> strings(String key, int min, int max) {
         JsonValue v = args.get(key);
         if (!v.isArray()) {
             problems.add(v.isNull() ? "'" + key + "' is required" : "'" + key + "' is an array of strings");
@@ -121,7 +121,7 @@ final class Args {
     }
 
     /** A problem found after reading, for the same answer. */
-    void problem(String what) {
+    public void problem(String what) {
         problems.add(what);
     }
 }

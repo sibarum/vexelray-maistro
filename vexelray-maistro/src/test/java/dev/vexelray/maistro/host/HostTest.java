@@ -2,6 +2,8 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
+import dev.vexelray.maistro.assets.Asset;
+import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.tools.McpServer;
 import dev.vexelray.maistro.tools.Toolset;
 import dev.vexelray.maistro.wire.Down;
@@ -12,9 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import sibarum.elektro.queue.message.MessageType;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,7 +59,7 @@ class HostTest {
     @BeforeEach
     void setUp() {
         Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
-        host = new Host(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, new Recorded(),
+        host = new Host(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), desk -> tools, new Recorded(),
                 queued::add);
     }
 
@@ -267,5 +272,54 @@ class HostTest {
     void aToolCallIsDescribedByWhatItActsOn() {
         assertEquals("src/Main.java", Host.describe("Read", Json.parse("{\"file_path\":\"src/Main.java\"}")));
         assertEquals("{\"x\":1}", Host.describe("Other", Json.parse("{\"x\":1}")));
+    }
+
+    // ------------------------------------------------------------------ the agent's assets
+
+    private AssetDesk.Change made(CompletableFuture<AssetDesk.Change> f) throws Exception {
+        return f.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void theAgentsRefusalIsSaidToItAndNotOnTheStatusLine() throws Exception {
+        AssetDesk.Change c = made(host.desk().add("no-such-folder", "", Asset.By.AGENT));
+        assertFalse(c.done());
+        assertTrue(c.said().startsWith("There is nothing at "), c.said());
+        assertTrue(of(Up.Status.class).isEmpty(), "the agent reads it in its tool's answer");
+
+        made(host.desk().add("no-such-folder", "", Asset.By.PERSON));
+        assertEquals(1, of(Up.Status.class).size(), "the person reads it on the status line");
+    }
+
+    @Test
+    void anAssetIsFoundByAnotherSpellingOfItsPath() throws Exception {
+        Path lib = Files.createDirectories(home.resolve("lib"));
+        AssetDesk.Change added = made(host.desk().add(lib.toString(), "", Asset.By.AGENT));
+        assertTrue(added.done(), added.said());
+        assertEquals(Asset.By.AGENT, added.asset().by());
+        assertEquals("agent", of(Up.AssetAdded.class).getFirst().by());
+
+        AssetDesk.Change noted = made(host.desk().note(lib + "/./", "the library"));
+        assertTrue(noted.done(), noted.said());
+        assertEquals("the library", host.assets().entries().getFirst().note());
+
+        AssetDesk.Change again = made(host.desk().add(lib.toString(), "", Asset.By.AGENT));
+        assertTrue(again.said().contains("already an asset"), again.said());
+        assertEquals(1, of(Up.AssetAdded.class).size(), "nothing changed, nothing said");
+
+        AssetDesk.Change gone = made(host.desk().remove(lib + "/./"));
+        assertTrue(gone.done(), gone.said());
+        assertTrue(host.assets().isEmpty());
+        AssetDesk.Change twice = made(host.desk().remove(lib.toString()));
+        assertFalse(twice.done(), "what is not listed cannot be taken out");
+        assertTrue(twice.said().endsWith("The assets are: none."), twice.said());
+    }
+
+    @Test
+    void aChangeAskedForAsTheHostEndsIsRefusedNotLeftWaiting() throws Exception {
+        host.close();
+        AssetDesk.Change c = made(host.desk().add(home.toString(), "", Asset.By.AGENT));
+        assertFalse(c.done());
+        assertEquals(Host.CLOSING, c.said());
     }
 }

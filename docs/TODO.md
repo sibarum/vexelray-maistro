@@ -10,8 +10,10 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] Sessions, slice 5b ([sessions.md](sessions.md)): the agent's tools for its assets (`maistro-session`), an
-      answered "Allow working in <dir>" adding the folder, and `Assets.writable()` for the mutating tools.
+- [ ] With agent-tools.md slice 2 (the journal): `Assets.writable()`, the working folder and the session's folder
+      assets, as the only places the mutating tools write ([sessions.md](sessions.md), slice 5).
+- [ ] See a real Claude Code call `add_asset` and offer "Allow working in <dir>": the check plays both through
+      `fake-claude-assets.cmd`, so the CLI's own wording of the offer and its tool names are taken on trust.
 - [ ] The list (Ctrl+O) calls a conversation run by an in-process host (`--host=local`) paused: such a host writes no
       lock file, and publishing one would offer windows in other processes an address they cannot dial.
 - [ ] A long agent activity in the status line runs into the message beside it

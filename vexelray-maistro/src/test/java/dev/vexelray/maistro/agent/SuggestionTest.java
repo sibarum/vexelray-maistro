@@ -46,6 +46,14 @@ class SuggestionTest {
     }
 
     @Test
+    void theFoldersOfAnAllowWorkingInAreItsDirectories() {
+        assertEquals(List.of("C:/x", "C:/y"), one("{\"type\":\"addDirectories\","
+                + "\"directories\":[\"C:/x\",\"\",\"C:/y\"],\"destination\":\"localSettings\"}").directories());
+        assertEquals(List.of(), one("{\"type\":\"setMode\",\"mode\":\"acceptEdits\",\"destination\":\"session\"}")
+                .directories(), "no folders in another kind");
+    }
+
+    @Test
     void whatCannotBeSaidIsNotOffered() {
         List<Suggestion> offered = Suggestion.offered(Json.parse("["
                 + "{\"type\":\"addRules\",\"behavior\":\"deny\",\"destination\":\"session\","

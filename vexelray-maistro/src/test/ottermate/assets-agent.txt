@@ -1,0 +1,27 @@
+await composer
+await status.host running
+click composer
+type keep the check scripts at hand
+key ENTER
+await status.agent waiting for you: mcp__maistro-session__add_asset
+settle
+shot target/assets-agent-asking.png
+click ask.allow
+await asset.1.note the check scripts
+await status.agent idle
+find agent
+click composer
+type now work in src/main
+key ENTER
+await status.agent waiting for you: Bash
+settle
+find Allow working in
+click ask.always
+await asset.2.note Add a note
+await status.agent idle
+click composer
+type thanks
+key ENTER
+await status.agent idle
+settle
+shot target/assets-agent.png

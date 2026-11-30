@@ -7,6 +7,7 @@ import dev.vexelray.maistro.archive.Conversation;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.AssetCheck;
+import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.spi.FileNames;
 import dev.vexelray.maistro.tools.Toolset;
@@ -21,12 +22,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /**
  * A session's agents (docs/sessions.md, <i>The session host</i>): a Claude Code process for each strand, the main one
@@ -60,6 +66,9 @@ public final class Host implements AutoCloseable {
             window. Use them when asked about one of those applications. Its maistro-fs tools read files and \
             folders without a shell: stat, list, tree, read and search, each answering in structured JSON, with \
             text decoded only in an encoding it names. Prefer them to Bash for looking at files. \
+            Its maistro-session tools keep the session's assets, what the session works on: assets lists them, \
+            add_asset and remove_asset change the list once the human allows it, and note_asset says what one is \
+            for. A folder asset is somewhere you may work besides the working folder. \
             To drive an application (keys, clicks, typing), use \
             ottermate through the shell (C:/Users/User/Documents/GitHub/vexelray-gui/vexelray-gui-automation-cli/ottermate, \
             guide at vexelray-gui/docs/guides/ottermate.md).""";
@@ -74,6 +83,8 @@ public final class Host implements AutoCloseable {
     static final String BUSY = "The agent is working. Interrupt it (Escape) or wait for the reply, then switch.";
     static final String BRANCH_BUSY =
             "The branch is working. Interrupt it (Escape) or wait for its reply, then merge.";
+    /** What an asset change asked for as the host ends is answered. */
+    static final String CLOSING = "The session is ending; the assets were not changed.";
 
     private final Launch launch;
     private final Toolset toolset;
@@ -95,17 +106,21 @@ public final class Host implements AutoCloseable {
     private final ExecutorService assetWork =
             Executors.newSingleThreadExecutor(Thread.ofVirtual().name("maistro-assets").factory());
     private final AssetCheck check;
+    /** The asset changes asked for and not yet made: refused as the host closes, so no tool waits on one. */
+    private final Set<CompletableFuture<AssetDesk.Change>> pending = ConcurrentHashMap.newKeySet();
+    private final AssetDesk desk = new Desk();
 
     /**
-     * @param work where processes are started, written to and ended: never the thread commands arrive on
+     * @param tools the tools for this host's agents, made from where they change the session's assets ({@link #desk})
+     * @param work  where processes are started, written to and ended: never the thread commands arrive on
      */
-    public Host(Launch launch, Toolset toolset, Events events, Executor work) {
+    public Host(Launch launch, Function<AssetDesk, Toolset> tools, Events events, Executor work) {
         this.launch = launch;
-        this.toolset = toolset;
         this.events = events;
         this.work = work;
         this.check = new AssetCheck(FileNames.current(),
                 (launch.cwd().isBlank() ? Path.of("") : Path.of(launch.cwd())).toAbsolutePath().normalize());
+        this.toolset = tools.apply(desk);
     }
 
     /** The session's assets, as this host last said them: what a strand's process is started with. */
@@ -254,82 +269,146 @@ public final class Host implements AutoCloseable {
         events.startOver(Wire.RESUMED, seq -> new Up.Resumed(seq, "", json));
     }
 
+    /** Where the session's assets are changed: the window's commands and the agent's {@code maistro-session} tools. */
+    public AssetDesk desk() {
+        return desk;
+    }
+
     /**
      * Add {@code given} to the assets, saying {@code note} (docs/sessions.md, <i>Assets</i>): checked against the disk
-     * on a thread of its own, then listed as what it was found to be, or refused in the status line. One already
-     * listed keeps who added it and when, and takes {@code note} unless it is empty. Returns at once.
+     * on a thread of its own, then listed as what it was found to be, or refused. A refusal of the person's is said
+     * in the status line; one of the agent's is said to it, by its tool. One already listed keeps who added it and
+     * when, and takes {@code note} unless it is empty. Returns at once.
      */
-    public void addAsset(String given, String note, Asset.By by) {
-        onAssetThread(() -> {
+    public CompletableFuture<AssetDesk.Change> addAsset(String given, String note, Asset.By by) {
+        return onAssetThread(() -> {
             AssetCheck.Found f = check.check(given);
             if (!f.ok()) {
                 LOG.info("not an asset: {} ({})", given, f.problem());
-                status(f.problem());
-                return;
+                if (by == Asset.By.PERSON) {
+                    status(f.problem());
+                }
+                return AssetDesk.Change.refused(f.problem(), assets);
             }
+            Asset a;
+            Assets after;
+            boolean known;
             synchronized (assetsLock) {
-                Asset a = assets.find(f.address())
-                        .map(old -> note.isBlank() ? old : old.withNote(note))
+                Optional<Asset> old = assets.find(f.address());
+                known = old.isPresent();
+                a = old.map(o -> note.isBlank() ? o : o.withNote(note))
                         .orElseGet(() -> new Asset(f.kind(), f.address(), note, by, System.currentTimeMillis()));
+                if (known && a.equals(old.get())) {
+                    return AssetDesk.Change.made(a.address() + " is already an asset.", a, assets);
+                }
                 assets = assets.with(a);
-                LOG.info("asset listed: {} {}", a.kind().label(), a.address());
+                after = assets;
+                LOG.info("asset listed by {}: {} {}", by.label(), a.kind().label(), a.address());
                 emit(Wire.ASSET_ADDED, seq -> new Up.AssetAdded(seq, "", a.kind().label(), a.address(), a.note(),
                         a.by().label(), a.added()));
             }
             assetsChanged();
-        });
-    }
-
-    /** Take the asset at {@code address} out of the list; nothing if none is there. In order with the others. */
-    public void removeAsset(String address) {
-        onAssetThread(() -> {
-            synchronized (assetsLock) {
-                if (assets.find(address).isEmpty()) {
-                    return;
-                }
-                assets = assets.without(address);
-                LOG.info("asset taken out: {}", address);
-                emit(Wire.ASSET_REMOVED, seq -> new Up.AssetRemoved(seq, "", address));
-            }
-            assetsChanged();
-        });
-    }
-
-    /** The asset at {@code address} says {@code note} now; nothing if none is there. In order with the others. */
-    public void noteAsset(String address, String note) {
-        onAssetThread(() -> {
-            String n = Asset.note(note);
-            synchronized (assetsLock) {
-                Optional<Asset> a = assets.find(address);
-                if (a.isEmpty() || a.get().note().equals(n)) {
-                    LOG.debug("no note to change at {}", address);
-                    return;
-                }
-                assets = assets.noted(address, n);
-                LOG.info("asset noted: {}", address);
-                emit(Wire.ASSET_NOTED, seq -> new Up.AssetNoted(seq, "", address, n));
-            }
-            assetsChanged();
+            return AssetDesk.Change.made(known ? a.address() + " was already an asset; its note now says " + a.note()
+                    + "." : "Listed " + a.kind().label() + " " + a.address() + " as an asset.", a, after);
         });
     }
 
     /**
-     * Run {@code change} on the assets' own thread, after those already asked for. What goes wrong there is logged:
-     * nothing else would hear it, since the host's own output goes nowhere.
+     * Take the asset at {@code address} out of the list: as listed, or another spelling of the same path. Refused if
+     * none is there. In order with the others.
      */
-    private void onAssetThread(Runnable change) {
+    public CompletableFuture<AssetDesk.Change> removeAsset(String address) {
+        return onAssetThread(() -> {
+            Assets after;
+            Asset a;
+            synchronized (assetsLock) {
+                Optional<Asset> found = located(address);
+                if (found.isEmpty()) {
+                    return AssetDesk.Change.refused(notListed(address), assets);
+                }
+                a = found.get();
+                assets = assets.without(a.address());
+                after = assets;
+                LOG.info("asset taken out: {}", a.address());
+                emit(Wire.ASSET_REMOVED, seq -> new Up.AssetRemoved(seq, "", a.address()));
+            }
+            assetsChanged();
+            return AssetDesk.Change.made("Took " + a.address() + " out of the assets.", null, after);
+        });
+    }
+
+    /** The asset at {@code address} says {@code note} now; refused if none is there. In order with the others. */
+    public CompletableFuture<AssetDesk.Change> noteAsset(String address, String note) {
+        return onAssetThread(() -> {
+            String n = Asset.note(note);
+            Asset a;
+            Assets after;
+            synchronized (assetsLock) {
+                Optional<Asset> found = located(address);
+                if (found.isEmpty()) {
+                    return AssetDesk.Change.refused(notListed(address), assets);
+                }
+                if (found.get().note().equals(n)) {
+                    LOG.debug("no note to change at {}", address);
+                    return AssetDesk.Change.made(found.get().address() + " already says that.", found.get(), assets);
+                }
+                a = found.get().withNote(n);
+                assets = assets.with(a);
+                after = assets;
+                LOG.info("asset noted: {}", a.address());
+                emit(Wire.ASSET_NOTED, seq -> new Up.AssetNoted(seq, "", a.address(), n));
+            }
+            assetsChanged();
+            return AssetDesk.Change.made(n.isEmpty() ? a.address() + " has no note now."
+                    : a.address() + " says " + n + " now.", a, after);
+        });
+    }
+
+    /**
+     * The asset {@code address} names: listed as given, or, for a path, listed as the real path it resolves to, so
+     * the agent may name it as it likes. Reads the disk, so only on the assets' thread.
+     */
+    private Optional<Asset> located(String address) {
+        String given = address.strip();
+        Optional<Asset> exact = assets.find(given);
+        if (exact.isPresent() || given.isEmpty()) {
+            return exact;
+        }
+        AssetCheck.Found f = check.check(given);
+        return f.ok() ? assets.find(f.address()) : Optional.empty();
+    }
+
+    private String notListed(String address) {
+        return address.strip() + " is not an asset. The assets are: "
+                + (assets.isEmpty() ? "none" : String.join(", ", assets.entries().stream().map(Asset::address)
+                .toList())) + ".";
+    }
+
+    /**
+     * Run {@code change} on the assets' own thread, after those already asked for, and complete the future with what
+     * it came to. What goes wrong there is logged: nothing else would hear it, since the host's own output goes
+     * nowhere. A change that never runs, because the host closed first, is refused, so no tool waits on it.
+     */
+    private CompletableFuture<AssetDesk.Change> onAssetThread(Supplier<AssetDesk.Change> change) {
+        CompletableFuture<AssetDesk.Change> done = new CompletableFuture<>();
+        pending.add(done);
+        done.whenComplete((c, e) -> pending.remove(done));
         try {
             assetWork.execute(() -> {
                 try {
-                    change.run();
+                    done.complete(change.get());
                 } catch (RuntimeException e) {
                     LOG.warn("an asset change failed", e);
-                    status("The assets could not be changed: " + e.getMessage());
+                    String why = "The assets could not be changed: " + e.getMessage();
+                    status(why);
+                    done.complete(AssetDesk.Change.refused(why, assets));
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException closing) {
+        } catch (RejectedExecutionException closing) {
             LOG.debug("an asset change came as the host closed; dropped");
+            done.complete(AssetDesk.Change.refused(CLOSING, assets));
         }
+        return done;
     }
 
     /** Every strand's process is given the new list before its next message. */
@@ -382,6 +461,9 @@ public final class Host implements AutoCloseable {
     @Override
     public void close() {
         assetWork.shutdownNow();
+        for (CompletableFuture<AssetDesk.Change> p : List.copyOf(pending)) {
+            p.complete(AssetDesk.Change.refused(CLOSING, assets));
+        }
         List<Lane> all = new ArrayList<>(lanes.values());
         lanes.clear();
         for (Lane l : all) {
@@ -391,6 +473,30 @@ public final class Host implements AutoCloseable {
             }
         }
         toolset.close();
+    }
+
+    /** The host's assets as a desk: the same changes, the same order, the same events, whoever asks. */
+    private final class Desk implements AssetDesk {
+
+        @Override
+        public Assets assets() {
+            return assets;
+        }
+
+        @Override
+        public CompletableFuture<Change> add(String given, String note, Asset.By by) {
+            return addAsset(given, note, by);
+        }
+
+        @Override
+        public CompletableFuture<Change> remove(String address) {
+            return removeAsset(address);
+        }
+
+        @Override
+        public CompletableFuture<Change> note(String address, String note) {
+            return noteAsset(address, note);
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -405,7 +511,8 @@ public final class Host implements AutoCloseable {
      * JSON when none of those is there.
      */
     public static String describe(String tool, JsonValue input) {
-        for (String key : new String[] {"command", "file_path", "path", "pattern", "url", "query", "description"}) {
+        for (String key : new String[] {"command", "file_path", "path", "address", "pattern", "url", "query",
+                "description"}) {
             String v = input.get(key).asString("");
             if (!v.isEmpty()) {
                 return firstLine(v);

@@ -60,7 +60,7 @@ class SnapshotTest {
     void setUp() throws Exception {
         Toolset tools = new Toolset(List.of(new McpServer("maistro", "test", List.of())), home.resolve("mcp.json"));
         server = HostServer.start("snapshot-test-" + UUID.randomUUID(),
-                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), tools, queued::add,
+                new Launch(home.resolve("no-claude.exe").toString(), "", "", ""), desk -> tools, queued::add,
                 folder());
         model = new Model();
         client = Client.connect(model, server.endpoint(), "");
@@ -194,7 +194,7 @@ class SnapshotTest {
         server.close();
 
         server = HostServer.start("snapshot-test-again-" + UUID.randomUUID(), new Launch("", "", "", ""),
-                new Toolset(List.of(), home.resolve("mcp2.json")), queued::add, folder());
+                desk -> new Toolset(List.of(), home.resolve("mcp2.json")), queued::add, folder());
         assertEquals(FOLDER, server.state().meta().id());
         assertEquals(List.of("hello", "Hi."),
                 server.state().main().transcript().turns().stream().map(Turn::text).toList(),

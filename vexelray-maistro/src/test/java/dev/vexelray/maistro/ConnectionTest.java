@@ -46,7 +46,8 @@ class ConnectionTest {
     @BeforeEach
     void setUp() {
         hosts = new HostOpener.InProcess(new Launch(home.resolve("no-claude.exe").toString(), "", "", ""),
-                folder -> new Toolset(List.of(new McpServer("maistro", "test", List.of())), folder.resolve("mcp.json")),
+                (folder, desk) -> new Toolset(List.of(new McpServer("maistro", "test", List.of())),
+                        folder.resolve("mcp.json")),
                 home.resolve("sessions"));
         model = new Model();
         client = new Client(model, hosts, "");
@@ -104,7 +105,7 @@ class ConnectionTest {
             c.send("early");
             assertTrue(transcript().isEmpty(), "nothing to say it to yet");
             later[0] = HostServer.start("connection-test-late", new Launch("", "", "", ""),
-                    new Toolset(List.of(), home.resolve("late-mcp.json")), (Path) null);
+                    desk -> new Toolset(List.of(), home.resolve("late-mcp.json")), (Path) null);
             c.opened(1, later[0].endpoint(), "");
             assertTrue(c.sync());
             assertEquals(List.of("early"), transcript(), "it went once a host was attached");

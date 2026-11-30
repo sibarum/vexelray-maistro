@@ -1,6 +1,7 @@
 package dev.vexelray.maistro;
 
 import dev.vexelray.maistro.archive.ConversationFiles;
+import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Launch;
 import dev.vexelray.maistro.host.RemoteHost;
@@ -14,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Where the {@link Client} gets a session host to attach to (docs/sessions.md, slices 3a and 3b): one host per
@@ -89,8 +90,8 @@ interface HostOpener extends AutoCloseable {
     final class InProcess implements HostOpener {
 
         private final Launch launch;
-        /** The tools for a host on a session folder, their config in that folder. */
-        private final Function<Path, Toolset> tools;
+        /** The tools for a host on a session folder, their config in that folder, changing that host's assets. */
+        private final BiFunction<Path, AssetDesk, Toolset> tools;
         private final Path sessions;
         /** The hosts running, by conversation, oldest first. Guarded by this. */
         private final Map<String, HostServer> running = new LinkedHashMap<>();
@@ -99,7 +100,7 @@ interface HostOpener extends AutoCloseable {
         /** The host last opened, which the window is attached to. Guarded by this. */
         private HostServer current;
 
-        InProcess(Launch launch, Function<Path, Toolset> tools, Path sessions) {
+        InProcess(Launch launch, BiFunction<Path, AssetDesk, Toolset> tools, Path sessions) {
             this.launch = launch;
             this.tools = tools;
             this.sessions = sessions;
@@ -118,8 +119,8 @@ interface HostOpener extends AutoCloseable {
                 }
                 if (host == null) {
                     Path folder = ConversationFiles.folder(sessions, conversation);
-                    host = HostServer.start("maistro-session-" + UUID.randomUUID(), launch, tools.apply(folder),
-                            folder);
+                    host = HostServer.start("maistro-session-" + UUID.randomUUID(), launch,
+                            desk -> tools.apply(folder, desk), folder);
                     running.put(conversation, host);
                     started = true;
                 }
