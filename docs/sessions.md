@@ -229,7 +229,7 @@ claude -p --resume <session> --fork-session --no-session-persistence <the main s
 
 ### How the main agent uses it
 
-The main agent has `maistro-session` too: `get` to read the lists, and the same changes the fork makes, so it can
+The main agent has `maistro-session` too: `data` to read the lists, and the same changes the fork makes, so it can
 tick off a task itself. It is told the data exists and how to read it, not given it every turn. When a strand is
 resumed, after a pause or a compaction, the data is given to it once, as the start of what it knows.
 

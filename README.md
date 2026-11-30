@@ -3,8 +3,10 @@
 Claude Code with hands: an agent that drives the VexelRay apps.
 
 A VexelRay desktop client for Claude Code. It runs the Claude Code CLI as a child process in its streaming mode and
-shows the conversation beside a mind map that the agent's replies grow, with the session's machinery (model, cost,
-tokens) in a context stream on the right. The layout, palette and ideas come from the design canvas, summarised in
+shows the conversation beside a mind map that the agent's replies grow, with the session itself in a context stream
+on the right: what it works on (its assets), its lists (objectives, tasks, decisions, ...) and its machinery (model,
+cost, tokens). Each conversation runs in a session host of its own, a process that outlives the window
+([docs/sessions.md](docs/sessions.md)). The layout, palette and ideas come from the design canvas, summarised in
 [docs/gui-design-guide.md](docs/gui-design-guide.md). It was generated from the `vexel-desktop` template; the editor
 that template starts as is gone.
 
@@ -32,8 +34,19 @@ mvn compile exec:exec "-Dapp.args=--claude=C:/path/claude.exe"   # which CLI to 
 mvn compile exec:exec "-Dapp.args=--model=sonnet --cwd=C:/work"  # its model, and the folder it works in
 mvn compile exec:exec "-Dapp.args=--permissionMode=acceptEdits"  # default is "default": Maistro asks before anything needing approval
 mvn compile exec:exec "-Dapp.args=--host=local"                  # keep the session host in the window, ending with it
+mvn compile exec:exec "-Dapp.args=--open=<conversation id>"      # open on that conversation (its folder under sessions/)
 mvn compile exec:exec -Dautomation=0                             # a driving socket on a free port (see Taking a screenshot)
 mvn test                                                         # the agent protocol, the map, the real tree headless
+```
+
+The fork that keeps the lists current (below) is set with system properties, through `-Dapp.jvmArgs`, and a host
+started by the window runs under the same ones:
+
+```
+mvn compile exec:exec "-Dapp.jvmArgs=-Dmaistro.fork=off"         # no forks in this run (lean: the other setup, measured dearer)
+mvn compile exec:exec "-Dapp.jvmArgs=-Dmaistro.fork.rest=0s"     # a fork after every turn, not once the conversation rests (3m)
+mvn compile exec:exec "-Dapp.jvmArgs=-Dmaistro.fork.every=2"     # at most 2 turns without one before one runs at once (4)
+mvn compile exec:exec "-Dapp.jvmArgs=-Dmaistro.home=C:/elsewhere" # where conversations, settings and logs live (~/.maistro)
 ```
 
 ## A native executable
@@ -127,6 +140,36 @@ gets a note saying what came in, and the main agent, which never saw the branch,
 what the branch last said and what it added (the message wears `told · 1 merged branch`). A conversation
 keeps its branches in its session folder, each resuming its own session when a host is started on it.
 
+**Assets** are what the session works on, listed at the top of the context stream: type a folder, a file or a web
+address and press Add, and give any of them a note. A folder does real work: it is passed to Claude Code as
+`--add-dir`, so it is where the agent may change things beside its working folder. A file or a web address is a
+pointer the agent is told of and reads with its tools. The host checks each against its disk and keeps one entry per
+real path. One added while the agent runs reaches it when its strand is next started, with `--resume`, before the
+next message. Each row says who added it.
+
+**The lists** sit below the assets: short items under headings, at first *Objectives*, *Tasks*, *Requirements*,
+*Decisions* and *Open questions*, each renamed or removed at will. Items are added, edited, ticked and taken out in
+place; a heading can be added at the end. Every change is a line of the session folder's `data.jsonl`, and the lists
+are those lines folded. The person's edits win: a change of the agent's or the fork's made against an older version
+of what the person has since changed is refused, never applied over it. A row the agent or the fork added says so.
+
+The main agent reaches both through its `maistro-session` tools (`assets`, `add_asset`, `remove_asset`,
+`note_asset`, `data`, `change_data`). Adding or taking out a folder changes where it may work, so those two ask
+first, as any tool needing approval does; the rest run without asking. Resumed, it is given the lists once, as the
+start of what it knows.
+
+**The fork** keeps the lists current without costing the main agent's context: once the conversation rests after a
+turn of `Main` (three minutes with no new message, or at once after four turns without one), the host runs a
+throwaway copy of the conversation that may only read and change the lists, and ends it. The lists say how many turns
+are not in them yet, and a chip while a fork runs, fails or is stopped. The **keep the lists current** switch above
+them turns forks off for this conversation (saved with it), and **Update now** runs one whatever the switch says.
+SESSION's `lists kept` reads what the forks have cost and how many ran; each run's usage is in the session folder's
+`forks.jsonl`. What it costs, measured, is in docs/sessions.md, *The fork that keeps it current*.
+
+**Each session host shows an icon** in the notification area, "Maistro · <title>". Its menu has **Open in
+Maistro**, which switches a running window to that conversation or starts one on it, and **Stop**. An ask waiting
+with no window attached shows a notice from the icon, and clicking it opens the conversation on the ask.
+
 ## How it is put together
 
 Read these in this order.
@@ -137,15 +180,20 @@ Read these in this order.
 | `Doc.java`, `Model.java` | everything the window knows, as one immutable value changed only by functions of the current value, committed through atchung's `State`: the session it folds (`session/SessionState`), and what is the window's own (the strand on screen, the node picked, the panes, the account, the saved list, the status line). |
 | `Client.java`, `Fold.java` | the window's side of the session: `Client` gets a host from `HostOpener` (a process host found or started by the `OpenSessionHost` job, or one in this process), attaches to it without waiting, holds what is said until then, and sends the human's commands (what a message is sent with is worked out here), Stop and Resume; it checks the account; `Fold` turns each event the host sends into one commit to the model. |
 | `Archive.java` | the conversations as the window lists them for Ctrl+O, one session folder each under `~/.maistro/sessions/<id>/` (`conversation.json`, and its host's files while one runs). The session hosts write them (`host/Keeper`), never the window; those saved before session folders (`~/.maistro/conversations/*.json`) are moved in. |
-| `Ui.java` and its panes | the window: `PaneRail`, `ConversationPane`, `MapPane`, `ContextPane`. Hold no state; `show(Doc)` writes everything derived from the session. |
-| `Actions.java` | every command and its chord. |
+| `Ui.java` and its panes | the window: `PaneRail`, `ConversationPane`, `MapPane`, `ContextPane` (with the lists in `DataPane`). Hold no state; `show(Doc)` writes everything derived from the session. |
+| `Screen.java`, `Presses.java`, `Intent.java` | the GUI thread's side: `Screen` hears the model's `Changed`, the chords' `Intent`s (its keymap declares them) and the jobs' replies; `Presses` is what each button's press or field's Enter does. |
+| `Actions.java` | every command, called from `Screen` for a chord or a press. |
+| `Work.java` and its jobs | slow work as messages, answered on the GUI thread: `ListConversations`, `SaveSettings`, `CheckAccount`, `OpenSessionHost`; and two sources on threads of their own, `SignInWithBrowser` (`claude auth login`, with Cancel) and `ListenForHosts` (the window's inbox, so a host's icon can switch it). |
 | `Session.java` | what comes back next time (the panes), in the framework's one settings store. |
 | `Motion.java` | the one tempo every widget moves at, on the framework's clock. |
-| `host/` | **no `Gui`:** the session host (docs/sessions.md): a Claude Code process per strand (a `Lane`) and the tools they reach, each of their events sent as a numbered `Up` event. `HostServer` puts it on an elektro-Q conduit. By default it is a process of its own (`HostProcess`: the same program with `--session-host`, started detached through a short-lived hop so it outlives the window, found again by `HostDiscovery`'s `host.info` and `host.lock` in `~/.maistro/sessions/<id>/`, on a Unix-domain socket or loopback TCP), which `RemoteHost` finds or starts before the window opens; a window attaches only to a host started with its own launch options, and a host with no window and nothing working for ten minutes ends itself. `--host=local` keeps it in the window's process, on the in-VM transport, as the headless tests do. Its log is `maistro-host.log`, beside the window's. |
-| `session/` | **no `Gui`:** the session as one value (`SessionState`: its strands, the map, which conversation it is), the fold of the host's events into it (`SessionFold`), shared by the host and every window, and its snapshot (`SessionCodec`). |
-| `wire/` | **no `Gui`:** what the host and its clients say to each other, as intrabuf records: `Down` commands, `Up` events, and `Wire`'s types and registry. |
+| `host/` | **no `Gui`:** the session host (docs/sessions.md): a Claude Code process per strand (a `Lane`) and the tools they reach, each of their events sent as a numbered `Up` event. `HostServer` puts it on an elektro-Q conduit. By default it is a process of its own (`HostProcess`: the same program with `--session-host`, started detached through a short-lived hop so it outlives the window, found again by `HostDiscovery`'s `host.info` and `host.lock` in `~/.maistro/sessions/<id>/`, on a Unix-domain socket or loopback TCP), which `RemoteHost` finds or starts before the window opens; a window attaches only to a host started with its own launch options, and a host with no window and nothing working for ten minutes ends itself. `--host=local` keeps it in the window's process, on the in-VM transport, as the headless tests do. The host keeps the conversation on disk (`Keeper`), changes the assets and the lists for the window and the agent alike, and runs the fork that keeps the lists current (`Fork`, paced by `Pacing`, its costs in `ForkLog`). `WindowInbox` is how it asks a running window to show its conversation. Its log is `maistro-host.log`, beside the window's. |
+| `session/` | **no `Gui`:** the session as one value (`SessionState`: its strands, the map, which conversation it is, its assets and lists, the fork's state as `Forking`), the fold of the host's events into it (`SessionFold`), shared by the host and every window, and its snapshot (`SessionCodec`). |
+| `assets/` | **no `Gui`:** what a session works on (`Assets`, each an `Asset`: a folder, a file or a web address, with a note and who added it), each address checked against the host's disk (`AssetCheck`), and where they are changed (`AssetDesk`). |
+| `data/` | **no `Gui`:** the session's lists as a log of `Change`s (`data.jsonl`, `DataFile`), folded into `SessionData` by the host and every window alike, with its versions and the rule that the person's edits win; where they are changed (`DataDesk`), and their JSON (`DataCodec`). |
+| `author/` | **no `Gui`:** who made something: the person, the agent, or the fork. |
+| `wire/` | **no `Gui`:** what the host and its clients say to each other, as intrabuf records: `Down` commands, `Up` events, and `Wire`'s types and registry; and `Inbox`, what a host asks a running window. |
 | `agent/` | **no `Gui`:** finding the CLI, its stream-json protocol as typed events, a strict JSON reader, the process. |
-| `tools/` | **no `Gui`:** the tools Maistro gives the agent, one MCP server per toolset in this process, which the CLI reaches over its own pipes: `maistro`, the read-only ones that look at the other running VexelRay applications through their automation sockets, and `maistro-fs` (`tools/files/`), which reads files and folders (`stat`, `list`, `tree`, `read`, `search`) with structured results and declared encodings. |
+| `tools/` | **no `Gui`:** the tools Maistro gives the agent, one MCP server per toolset in this process, which the CLI reaches over its own pipes: `maistro`, the read-only ones that look at the other running VexelRay applications through their automation sockets, and `maistro-fs` (`tools/files/`), which reads files and folders (`stat`, `list`, `tree`, `read`, `search`) with structured results and declared encodings, and `maistro-session` (`SessionTools`), which reads and changes the session's assets and lists, given to the fork as well. |
 | `map/` | **no `Gui`:** the concept graph as a value, the `maistro-map` block format and its parser, a deterministic layout that keeps old nodes still. |
 | `chat/` | **no `Gui`:** the transcript and its turns. |
 | `archive/` | **no `Gui`:** a conversation as it is kept, and its JSON, written field by field, and the folder of them (`ConversationFiles`). |
