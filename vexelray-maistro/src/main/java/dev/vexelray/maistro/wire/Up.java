@@ -243,4 +243,10 @@ public final class Up {
     @IntrabufMessage(name = "maistro.ForkSwitched", id = 2128, compat = Compat.BACKWARD)
     public record ForkSwitched(long seq, @Field(nonNull = true) String strand, boolean on) implements Event {
     }
+
+    /** The conversation compacts as said now ({@code agent.Compaction}): its setting, saved with it. */
+    @IntrabufMessage(name = "maistro.CompactionSet", id = 2129, compat = Compat.BACKWARD)
+    public record CompactionSet(long seq, @Field(nonNull = true) String strand, boolean auto, int percent, long window,
+                                @Field(nonNull = true) String keep) implements Event {
+    }
 }

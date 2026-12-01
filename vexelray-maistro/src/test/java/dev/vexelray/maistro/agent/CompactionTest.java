@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class CompactionTest {
@@ -52,6 +53,29 @@ class CompactionTest {
         }
         for (String window : new String[] {"-5", "lots", "k", "0"}) {
             assertEquals(0, Compaction.parse("", window, "").window(), window);
+        }
+    }
+
+    @Test
+    void whatTheWindowShowsReadsBackAsItself() {
+        for (Compaction c : new Compaction[] {Compaction.CLAUDE_CODE, new Compaction(false, 0, 0, ""),
+                new Compaction(true, 70, 0, ""), new Compaction(true, 70, 200_000, ""),
+                new Compaction(true, 0, 200_000, "")}) {
+            assertEquals(Optional.of(c), Compaction.fromSaid(c.said(), c.keep()), c.said());
+        }
+        assertEquals("Claude Code's", Compaction.CLAUDE_CODE.said());
+        assertEquals("70% of 200,000", new Compaction(true, 70, 200_000, "").said());
+        assertEquals("off", new Compaction(false, 50, 200_000, "").said(), "off says nothing of a threshold");
+    }
+
+    @Test
+    void whatAPersonTypesReads() {
+        assertEquals(Optional.of(new Compaction(true, 60, 150_000, "k")), Compaction.fromSaid(" 60 % of 150k ", "k"));
+        assertEquals(Optional.of(new Compaction(true, 0, 0, "k")), Compaction.fromSaid("Default", "k"));
+        assertEquals(Optional.of(new Compaction(true, 0, 0, "k")), Compaction.fromSaid("claude code’s", "k"));
+        assertEquals(Optional.of(new Compaction(false, 0, 0, "k")), Compaction.fromSaid("OFF", "k"));
+        for (String bad : new String[] {"seventy", "70", "0%", "101%", "70% of", "70% of lots", "off of 200k"}) {
+            assertEquals(Optional.empty(), Compaction.fromSaid(bad, "k"), bad);
         }
     }
 

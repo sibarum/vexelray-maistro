@@ -429,6 +429,11 @@ and in `target/fake-claude-stdin.txt` only that last message begins with the lis
 `compact-real.txt` sees an automatic one from a signed-in Claude Code, with `-Dmaistro.compact=50%`,
 `-Dmaistro.compact.window=60000` and `-Dmaistro.fork=off` in `-Dapp.jvmArgs` and `--model=claude-haiku-5-5`: the
 third of three one-word turns starts with a compaction, noted above its reply.
+`compact-setting.txt`, with `fake-claude-cost.cmd`, `--host=local` and a home of its own, types into SESSION's
+"compacts at": `seventy` is refused on the status line, `70% of 200k` reads back as `70% of 200,000`, and the next
+message starts the agent again ("the conversation's compaction changed" in the log), whose lines in
+`target/fake-claude-stdin.txt` show `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70`; after Stop and Resume the field still says
+so. The field is below the context pane's fold, so the script brings it into view (`go`) before each click (FN-18).
 
 The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `--host=local` and a home of its own.
 A fork waits for the conversation to rest, three minutes by default, so `fork.txt`, `fork-switch.txt`,

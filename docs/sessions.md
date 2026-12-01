@@ -240,14 +240,18 @@ resumed, after a pause or a compaction, the data is given to it once, as the sta
 Claude Code compacts a strand's conversation when it fills: everything before becomes one summary. Maistro sets
 when, and what the summary keeps; Claude Code alone decides how short it is (`agent/Compaction`, seen in 2.1.330):
 
-- **When.** `-Dmaistro.compact=70%` compacts at that share of the window, `-Dmaistro.compact.window=200k` sets the
-  window the share is of, and `-Dmaistro.compact=off` leaves only a `/compact`. Unsaid, Claude Code's own threshold
+- **When.** Each conversation has its own, in SESSION's "compacts at" field: `off`, `Claude Code's`, a share such
+  as `70%`, and `of 200k` for the window the share is of. Saved with the conversation (format 5), it is taken by each
+  strand's Claude Code as it next starts, so a change starts a running one again with `--resume` before its next
+  message, as an asset change does. A new conversation starts from `-Dmaistro.compact` (`off` or a share) and
+  `-Dmaistro.compact.window`, which a native image forwards to the host it starts. Unsaid, Claude Code's own threshold
   holds, and so do the person's own `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `DISABLE_AUTO_COMPACT`, which is what Maistro sets in each strand's environment. A fork ignores the share.
 - **What it keeps.** The system prompt ends with a `## Compact Instructions` section, which the summary follows (a
   test line asked for in it ended every summary of `real-auto-compact.jsonl`). By default it keeps error messages,
   paths, commands, numbers, the person's words, decisions with their reasons, and what failed, and leaves the lists to
-  Maistro. `-Dmaistro.compact.keep=<instructions>` replaces it, and `none` drops it.
+  Maistro. `-Dmaistro.compact.keep=<instructions>` replaces it for a new conversation, and `none` drops it; it is saved
+  with the conversation too, and the window does not change it yet.
 - **Where it falls.** An automatic compaction comes at the start of a turn, after the message that set it off and
   before the reply. With one turn before it, it failed (`too_few_groups`), which is not shown yet. The transcript
   notes each one with the tokens before and after, and the next message is given the lists.

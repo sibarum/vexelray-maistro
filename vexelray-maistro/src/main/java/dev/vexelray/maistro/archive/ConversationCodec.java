@@ -1,6 +1,7 @@
 package dev.vexelray.maistro.archive;
 
 import dev.vexelray.maistro.author.Author;
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
@@ -37,9 +38,10 @@ public final class ConversationCodec {
     /**
      * 2 added {@code branches}; a file of format 1 has none, and reads as a conversation without branches. 3 added
      * {@code assets}; a file of an earlier format has none. 4 added {@code keepLists}; a file of an earlier format
-     * keeps its lists current, as every conversation did then.
+     * keeps its lists current, as every conversation did then. 5 added {@code compaction}; a file of an earlier
+     * format compacts as Claude Code does by itself.
      */
-    public static final int FORMAT = 4;
+    public static final int FORMAT = 5;
 
     private ConversationCodec() {
     }
@@ -69,6 +71,7 @@ public final class ConversationCodec {
                 .put("news", JsonValue.Arr.ofStrings(c.news()))
                 .put("assets", assets(c.assets()))
                 .put("keepLists", c.keepLists())
+                .put("compaction", compaction(c.compaction()))
                 .build()
                 .toJson();
     }
@@ -125,7 +128,29 @@ public final class ConversationCodec {
         return new Conversation(id, v.get("title").asString(), v.get("started").asLong(0), v.get("saved").asLong(0),
                 agent(v.get("agent")), transcript(v.get("transcript")), graph(m), positions(m.get("positions")),
                 (int) m.get("turn").asLong(0), branches, strings(v.get("news")), assets(v.get("assets")),
-                v.get("keepLists").asBool(true));
+                v.get("keepLists").asBool(true), compaction(v.get("compaction")));
+    }
+
+    // ---- the compaction ---------------------------------------------------------------------------------------------
+
+    /** {@code c} as JSON; what its summary keeps only when that is not {@link Compaction#KEEP}. */
+    public static JsonValue compaction(Compaction c) {
+        JsonValue.Obj.Builder b = JsonValue.Obj.builder().put("auto", c.auto()).put("percent", c.percent())
+                .put("window", c.window());
+        if (!c.keep().equals(Compaction.KEEP)) {
+            b.put("keep", c.keep());
+        }
+        return b.build();
+    }
+
+    /** As {@link #compaction(Compaction)} wrote it; {@link Compaction#CLAUDE_CODE} where it says nothing. */
+    public static Compaction compaction(JsonValue v) {
+        if (!v.isObject()) {
+            return Compaction.CLAUDE_CODE;
+        }
+        JsonValue keep = v.get("keep");
+        return new Compaction(v.get("auto").asBool(true), (int) v.get("percent").asLong(0), v.get("window").asLong(0),
+                keep.isString() ? keep.asString() : Compaction.KEEP);
     }
 
     // ---- the assets ----------------------------------------------------------------------------------------------

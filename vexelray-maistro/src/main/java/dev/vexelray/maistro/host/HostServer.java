@@ -106,6 +106,7 @@ public final class HostServer implements Events, SessionHost {
             this.state = new SessionState(new Meta(folder.getFileName().toString(), "", now),
                     java.util.List.of(Strand.MAIN_EMPTY), MapState.EMPTY);
         }
+        this.state = state.withCompaction(host.compaction());
     }
 
     /**
@@ -255,6 +256,7 @@ public final class HostServer implements Events, SessionHost {
                 () -> host.status("This session host does not know how to " + m.op() + ".")));
         conduit.subscribe(Wire.SET_FORKING, (m, ctx) -> host.keepListsCurrent(m.on()));
         conduit.subscribe(Wire.RUN_FORK, (m, ctx) -> host.updateListsNow());
+        conduit.subscribe(Wire.SET_COMPACTION, (m, ctx) -> host.compactAs(m.auto(), m.percent(), m.window()));
         conduit.addPeerListener(new PeerListener() {
             @Override
             public void onConnected(PeerId peer) {

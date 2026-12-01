@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.archive;
 
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.chat.Transcript;
 import dev.vexelray.maistro.map.Layout;
@@ -30,10 +31,21 @@ import java.util.Map;
  * @param assets    what the session works on (docs/sessions.md, <i>Assets</i>)
  * @param keepLists whether a fork keeps the session's lists current after each turn of the main strand
  *                  (docs/sessions.md, <i>The fork that keeps it current</i>): the person's switch
+ * @param compaction when Claude Code compacts each strand, and what its summary keeps (docs/sessions.md,
+ *                  <i>Compaction</i>): the conversation's own setting
  */
 public record Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
                            MapGraph graph, Map<String, Layout.Point> positions, int mindTurn,
-                           List<Branch> branches, List<String> news, Assets assets, boolean keepLists) {
+                           List<Branch> branches, List<String> news, Assets assets, boolean keepLists,
+                           Compaction compaction) {
+
+    /** A conversation compacting as Claude Code does by itself. */
+    public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
+                        MapGraph graph, Map<String, Layout.Point> positions, int mindTurn, List<Branch> branches,
+                        List<String> news, Assets assets, boolean keepLists) {
+        this(id, title, started, saved, agent, transcript, graph, positions, mindTurn, branches, news, assets,
+                keepLists, Compaction.CLAUDE_CODE);
+    }
 
     /** A conversation whose lists are kept current, as one is until the person says otherwise. */
     public Conversation(String id, String title, long started, long saved, Agent agent, Transcript transcript,
@@ -105,6 +117,7 @@ public record Conversation(String id, String title, long started, long saved, Ag
         branches = branches == null ? List.of() : List.copyOf(branches);
         news = news == null ? List.of() : List.copyOf(news);
         assets = assets == null ? Assets.NONE : assets;
+        compaction = compaction == null ? Compaction.CLAUDE_CODE : compaction;
     }
 
     /** The longest title a list shows. */

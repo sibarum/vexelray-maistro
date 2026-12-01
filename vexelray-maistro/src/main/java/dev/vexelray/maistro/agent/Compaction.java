@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * When Claude Code compacts a strand's conversation, and what its summary is to keep (docs/sessions.md,
@@ -62,6 +63,54 @@ public record Compaction(boolean auto, int percent, long window, String keep) {
         return Collections.unmodifiableMap(env);
     }
 
+    /**
+     * What the window shows of when it compacts: {@code off}, {@code Claude Code's}, {@code 70%} or
+     * {@code 70% of 200,000}.
+     */
+    public String said() {
+        if (!auto) {
+            return OFF;
+        }
+        String at = percent == 0 ? OWN : percent + "%";
+        return window == 0 ? at : String.format(Locale.ROOT, "%s of %,d", at, window);
+    }
+
+    /**
+     * When to compact as a person types it, what a summary keeps as {@code keep}: what {@link #said} shows, the window
+     * also as {@code 200k} or {@code 200000}, and {@code default} for Claude Code's own. Empty if it does not read.
+     */
+    public static Optional<Compaction> fromSaid(String text, String keep) {
+        String s = text.strip().toLowerCase(Locale.ROOT).replace('’', '\'');
+        long window = 0;
+        int of = s.indexOf(" of ");
+        if (of >= 0) {
+            window = count(s.substring(of + 4).replace(",", ""));
+            if (window <= 0) {
+                return Optional.empty();
+            }
+            s = s.substring(0, of).strip();
+        }
+        if (s.equals(OFF) && window == 0) {
+            return Optional.of(new Compaction(false, 0, 0, keep));
+        }
+        if (s.isEmpty() || s.equals(OWN.toLowerCase(Locale.ROOT)) || s.equals("default")) {
+            return Optional.of(new Compaction(true, 0, window, keep));
+        }
+        if (!s.endsWith("%")) {
+            return Optional.empty();
+        }
+        try {
+            int p = Integer.parseInt(s.substring(0, s.length() - 1).strip());
+            return p < 1 || p > 100 ? Optional.empty()
+                    : Optional.of(new Compaction(true, p, window, keep));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static final String OFF = "off";
+    private static final String OWN = "Claude Code's";
+
     /** The system prompt's section saying what a summary keeps; empty when it keeps nothing in particular. */
     public String prompt() {
         return keep.isEmpty() ? "" : "## Compact Instructions\n" + keep;
@@ -103,6 +152,16 @@ public record Compaction(boolean auto, int percent, long window, String keep) {
     }
 
     private static long tokens(String said) {
+        long n = count(said);
+        if (n < 0) {
+            LOG.warn("maistro.compact.window={} is not a number of tokens; the model's own window is kept", said);
+            return 0;
+        }
+        return n;
+    }
+
+    /** {@code 200000}, {@code 200k} or {@code 1m} tokens; 0 for nothing said, -1 for what does not read. */
+    private static long count(String said) {
         String s = said.strip().toLowerCase(Locale.ROOT);
         if (s.isEmpty()) {
             return 0;
@@ -110,13 +169,9 @@ public record Compaction(boolean auto, int percent, long window, String keep) {
         long unit = s.endsWith("k") ? 1_000 : s.endsWith("m") ? 1_000_000 : 1;
         try {
             long n = Long.parseLong(unit == 1 ? s : s.substring(0, s.length() - 1).strip()) * unit;
-            if (n > 0) {
-                return n;
-            }
+            return n > 0 ? n : -1;
         } catch (NumberFormatException e) {
-            // said below
+            return -1;
         }
-        LOG.warn("maistro.compact.window={} is not a number of tokens; the model's own window is kept", said);
-        return 0;
     }
 }

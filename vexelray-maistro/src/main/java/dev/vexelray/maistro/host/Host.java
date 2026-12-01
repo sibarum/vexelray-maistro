@@ -100,8 +100,11 @@ public final class Host implements AutoCloseable {
     static final String CLOSING = "The session is ending; nothing was changed.";
 
     private final Launch launch;
-    /** When Claude Code compacts each strand, and what its summary keeps: the same for every strand of this host. */
-    private final Compaction compaction = Compaction.fromProperties();
+    /**
+     * When Claude Code compacts each strand, and what its summary keeps: the conversation's setting, the same for
+     * every strand of it. A new conversation starts with the launch's ({@link Compaction#fromProperties}).
+     */
+    private volatile Compaction compaction = Compaction.fromProperties();
     private final Toolset toolset;
     private final Events events;
     private final Executor work;
@@ -181,11 +184,12 @@ public final class Host implements AutoCloseable {
      */
     AgentSession.Options agentOptions(Path exe) {
         Assets a = assets;
+        Compaction c = compaction;
         String prompt = CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS + (a.isEmpty() ? "" : "\n\n" + a.prompt())
-                + (compaction.prompt().isEmpty() ? "" : "\n\n" + compaction.prompt());
+                + (c.prompt().isEmpty() ? "" : "\n\n" + c.prompt());
         return AgentSession.Options.of(exe)
                 .withAppendSystemPrompt(prompt)
-                .withEnvironment(compaction.environment())
+                .withEnvironment(c.environment())
                 .withAddedFolders(a.folders())
                 .withPermissionPrompts()
                 .withModel(blankToNull(launch.model()))
@@ -312,6 +316,7 @@ public final class Host implements AutoCloseable {
             assets = c.assets();
         }
         fork.switchTo(c.keepLists());
+        compaction = c.compaction();
         lane(MAIN).resumeFrom(c.agent().sessionId());
         int highest = 0;
         for (Conversation.Branch b : c.branches()) {
@@ -337,6 +342,28 @@ public final class Host implements AutoCloseable {
     public void keepListsCurrent(boolean on) {
         fork.switchTo(on);
         emit(Wire.FORK_SWITCHED, seq -> new Up.ForkSwitched(seq, "", on));
+    }
+
+    /** The conversation's compaction, as its strands are started with it. */
+    public Compaction compaction() {
+        return compaction;
+    }
+
+    /**
+     * Compact the conversation from now on as said, what a summary keeps as it was: saved with it, and taken by each
+     * strand's Claude Code when it next starts, which for one running is before its next message (Claude Code reads
+     * these only as it starts). A threshold changed leaves the system prompt as it was, so the restart reads the
+     * conversation from the prompt cache.
+     */
+    public void compactAs(boolean auto, int percent, long window) {
+        Compaction next = new Compaction(auto, percent, window, compaction.keep());
+        if (next.equals(compaction)) {
+            return;
+        }
+        compaction = next;
+        startAgain("the conversation's compaction changed");
+        emit(Wire.COMPACTION_SET, seq -> new Up.CompactionSet(seq, "", next.auto(), next.percent(), next.window(),
+                next.keep()));
     }
 
     /**
@@ -566,8 +593,13 @@ public final class Host implements AutoCloseable {
 
     /** Every strand's process is given the new list before its next message. */
     private void assetsChanged() {
+        startAgain("the session's assets changed");
+    }
+
+    /** Every strand's process is started again before its next message, given what is current. */
+    private void startAgain(String why) {
         for (Lane l : lanes.values()) {
-            l.assetsChanged();
+            l.startAgain(why);
         }
     }
 

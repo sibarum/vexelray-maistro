@@ -76,10 +76,13 @@ public final class Lane implements AgentListener {
 
     private AgentSession session;
     /**
-     * The session's assets changed since the running process started: before its next message it is started again,
-     * with {@code --resume}, given them (docs/sessions.md, <i>Assets</i>). Guarded by this.
+     * What the running process was started with changed since (the session's assets, docs/sessions.md, <i>Assets</i>,
+     * or its compaction): before its next message it is started again, with {@code --resume}, given what is current.
+     * Guarded by this.
      */
     private boolean stale;
+    /** What changed, for the log. Guarded by this. */
+    private String staleWhy = "";
     /**
      * The running process was started with {@code --resume}, or has compacted its conversation since its last message:
      * its next message carries the session's data, once, as the start of what it knows (docs/sessions.md, <i>How the
@@ -124,12 +127,13 @@ public final class Lane implements AgentListener {
     }
 
     /**
-     * The session's assets changed: the process running now was given the old ones, so it is started again before
-     * the strand's next message, carrying on with {@code --resume}. A turn in progress is not cut off; the process is
-     * replaced once one is not.
+     * What a process is started with changed ({@code why}, for the log): the one running now was given the old, so
+     * it is started again before the strand's next message, carrying on with {@code --resume}. A turn in progress is
+     * not cut off; the process is replaced once one is not.
      */
-    synchronized void assetsChanged() {
+    synchronized void startAgain(String why) {
         stale = session != null;
+        staleWhy = why;
     }
 
     /**
@@ -257,13 +261,14 @@ public final class Lane implements AgentListener {
     private AgentSession sessionOrStart() {
         int g;
         String resume;
+        String why;
         AgentSession replaced = null;
         synchronized (this) {
             if (session != null && session.isRunning()) {
                 if (!stale || !unanswered.isEmpty() || lastSessionId.isEmpty()) {
                     return session;
                 }
-                // Given the old assets, and between turns: replaced, and nothing more it says counts.
+                // Started with what has changed since, and between turns: replaced, and nothing more it says counts.
                 replaced = session;
                 session = null;
                 generation++;
@@ -271,13 +276,14 @@ public final class Lane implements AgentListener {
             if (closed) {
                 return null;
             }
+            why = staleWhy;
             stale = false;
             spent = 0;
             g = generation;
             resume = lastSessionId;
         }
         if (replaced != null) {
-            LOG.info("starting strand {}'s Claude Code again: the session's assets changed", id);
+            LOG.info("starting strand {}'s Claude Code again: {}", id, why);
             replaced.close();
         }
         AgentSession started = start(g, resume);

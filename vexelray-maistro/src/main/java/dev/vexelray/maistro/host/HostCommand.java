@@ -41,7 +41,9 @@ public final class HostCommand {
     }
 
     /** The properties a child of a native image is to be started with, if this process has them. */
-    private static final List<String> FORWARD = List.of("build.dir", "log.dir", "log.level", "automation");
+    private static final List<String> FORWARD = List.of("build.dir", "log.dir", "log.level", "automation",
+            "maistro.compact", "maistro.compact.window", "maistro.compact.keep", "maistro.fork", "maistro.fork.rest",
+            "maistro.fork.every");
 
     /**
      * The {@code -D} options this native image was started with that its children must have too, since a native image

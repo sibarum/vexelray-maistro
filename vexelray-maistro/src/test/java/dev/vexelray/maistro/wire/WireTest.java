@@ -76,6 +76,8 @@ class WireTest {
         roundTrips(Wire.FORK_SWITCHED, new Up.ForkSwitched(27, "", false));
         roundTrips(Wire.SET_FORKING, new Down.SetForking(false));
         roundTrips(Wire.RUN_FORK, new Down.RunFork());
+        roundTrips(Wire.SET_COMPACTION, new Down.SetCompaction(true, 70, 200_000L));
+        roundTrips(Wire.COMPACTION_SET, new Up.CompactionSet(28, "", false, 0, 0L, "Keep every path."));
     }
 
     @Test
@@ -85,7 +87,7 @@ class WireTest {
             assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
             assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
         }
-        assertEquals(47, ids.size(), "19 down and 28 up");
+        assertEquals(49, ids.size(), "20 down and 29 up");
         Wire.registry();
     }
 }

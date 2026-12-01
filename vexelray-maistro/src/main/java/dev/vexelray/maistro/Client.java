@@ -11,6 +11,7 @@ import dev.vexelray.maistro.agent.AgentSession;
 import dev.vexelray.maistro.agent.AuthLogin;
 import dev.vexelray.maistro.agent.AuthStatus;
 import dev.vexelray.maistro.agent.ClaudeCli;
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.archive.ConversationCodec;
 import dev.vexelray.maistro.chat.Turn;
 import dev.vexelray.maistro.map.MapGraph;
@@ -530,6 +531,26 @@ final class Client implements AutoCloseable {
             model.say(NO_HOST_FOR_DATA);
         }
     }
+
+    /**
+     * Compact the conversation from now on as {@code text} says (what {@link Compaction#said} shows). It changes when
+     * the host says it did; what does not read, or has no host to go to, the status line says.
+     */
+    void compactAs(String text) {
+        Optional<Compaction> c = Compaction.fromSaid(text, "");
+        if (c.isEmpty()) {
+            model.say("Compact at off, Claude Code's, or a share such as 70%, with \"of 200k\" for the window: not \""
+                    + text.strip() + "\".");
+            return;
+        }
+        Compaction at = c.get();
+        if (!down(Wire.SET_COMPACTION, new Down.SetCompaction(at.auto(), at.percent(), at.window()))) {
+            model.say(NO_HOST_FOR_COMPACTION);
+        }
+    }
+
+    /** What the status line says when the compaction has no host to go to. */
+    static final String NO_HOST_FOR_COMPACTION = "No session host is attached: the compaction can change once one is.";
 
     /** Bring the lists in line with the conversation now; the host says on the status line if it cannot. */
     void updateListsNow() {

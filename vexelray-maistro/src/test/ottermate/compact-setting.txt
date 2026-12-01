@@ -1,0 +1,38 @@
+await composer
+await status.host running
+settle
+await context.compact Claude Code's
+click composer
+type first
+key ENTER
+await transcript MAISTRO Surprise drives what the cache keeps.
+await status.agent idle
+go context.compact
+settle
+click context.compact
+key CTRL+A
+type seventy
+key ENTER
+await status.message not "seventy"
+await context.compact Claude Code's
+go context.compact
+settle
+click context.compact
+key CTRL+A
+type 70% of 200k
+key ENTER
+await context.compact 70% of 200,000
+click composer
+type again
+key ENTER
+await transcript YOU again MAISTRO Surprise drives what the cache keeps.
+await status.agent idle
+settle
+shot target/compact-setting.png
+key CTRL+SHIFT+Q
+await status.host paused
+click host.resume
+await status.host running
+settle
+await context.compact 70% of 200,000
+shot target/compact-setting-resumed.png

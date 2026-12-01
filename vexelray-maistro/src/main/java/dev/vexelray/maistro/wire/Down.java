@@ -156,4 +156,15 @@ public final class Down {
     @IntrabufMessage(name = "maistro.RunFork", id = 2019, compat = Compat.BACKWARD)
     public record RunFork() {
     }
+
+    /**
+     * Compact each strand's conversation from now on as said (docs/sessions.md, <i>Compaction</i>): {@code auto}
+     * off leaves only a {@code /compact}; {@code percent} is the share of the window at which Claude Code compacts
+     * by itself and {@code window} that window in tokens, each 0 for Claude Code's own. A strand's Claude Code
+     * takes it when it next starts, which for one running is before its next message. What a summary keeps stays
+     * the host's.
+     */
+    @IntrabufMessage(name = "maistro.SetCompaction", id = 2020, compat = Compat.BACKWARD)
+    public record SetCompaction(boolean auto, int percent, long window) {
+    }
 }

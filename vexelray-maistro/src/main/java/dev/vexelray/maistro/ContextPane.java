@@ -1,5 +1,6 @@
 package dev.vexelray.maistro;
 
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.session.AgentInfo;
 import dev.vexelray.maistro.session.Forking;
@@ -49,6 +50,11 @@ final class ContextPane {
     private final Node all;
     private final Node allRow;
     private final Node forks;
+    /** When the conversation compacts, as {@link Compaction#said} shows it; typed in and Enter to change it. */
+    private final TextField compactField;
+    /** What the field was last set to from the session, so a value being typed survives an unrelated change. */
+    private String compactShown = "";
+    private volatile Consumer<String> compactAs = text -> { };
 
     private volatile Runnable branchAction = () -> { };
 
@@ -102,6 +108,13 @@ final class ContextPane {
         tokens = value();
         forks = value();
         gui.landmark(Landmarks.CONTEXT_FORKS, forks);
+        compactField = new TextField(gui, "");
+        compactField.node().width(Length.grow(1f)).font(Type.MONO).textSize(Type.CODE);
+        Presses.submitted(gui, compactField, text -> {
+            compactAs.accept(text);
+            compactField.text(compactShown);
+        });
+        gui.landmark(Landmarks.CONTEXT_COMPACT, compactField.node());
 
         Node sessionSection = section("SESSION",
                 readout("model", model),
@@ -111,7 +124,8 @@ final class ContextPane {
                 readout("cost", cost),
                 readout("tokens", tokens),
                 allRow = readout("all strands", all),
-                readout("lists kept", forks));
+                readout("lists kept", forks),
+                readout("compacts at", compactField.node()));
         gui.landmark(Landmarks.CONTEXT_SESSION, sessionSection);
 
         root = gui.column()
@@ -161,6 +175,23 @@ final class ContextPane {
         this.addAsset = add;
         this.removeAsset = remove;
         this.noteAsset = note;
+    }
+
+    /** What Enter in the "compacts at" field does: handed what was typed. */
+    void onCompaction(Consumer<String> compactAs) {
+        this.compactAs = compactAs;
+    }
+
+    /**
+     * Show when the conversation compacts. The field is set only when that changes, so what is being typed in it is
+     * not lost to an unrelated change.
+     */
+    void show(Compaction compaction) {
+        String said = compaction.said();
+        if (!said.equals(compactShown)) {
+            compactShown = said;
+            compactField.text(said);
+        }
     }
 
     /** Empty the field assets are typed into: what was typed was sent. */

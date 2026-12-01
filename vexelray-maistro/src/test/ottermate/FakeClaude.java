@@ -41,6 +41,14 @@ public class FakeClaude {
         Files.createDirectories(heard.toAbsolutePath().getParent());
         // Appended to, never emptied: a branch is a second process, and what the first was told must stay readable.
         record(heard, "#process " + ProcessHandle.current().pid());
+        // What Maistro set for compaction, so a check can see a setting reach a process started after it changed.
+        for (String name : List.of("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+                "DISABLE_AUTO_COMPACT")) {
+            String value = System.getenv(name);
+            if (value != null) {
+                record(heard, "#env " + name + "=" + value);
+            }
+        }
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         all.stream().filter(FakeClaude::isInit).forEach(out::println);
         List<String> plain = new ArrayList<>();

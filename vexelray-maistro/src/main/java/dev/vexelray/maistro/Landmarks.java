@@ -97,6 +97,8 @@ final class Landmarks {
     static final String CONTEXT_COST = "context.cost";
     /** The SESSION section's readout of the forks that kept the lists current: what they cost, in how many runs. */
     static final String CONTEXT_FORKS = "context.forks";
+    /** The SESSION section's field saying when the conversation compacts: {@code type 70%} then {@code key ENTER}. */
+    static final String CONTEXT_COMPACT = "context.compact";
     /** The focused node's label, empty when nothing is focused: {@code await context.focus KV cache}. */
     static final String CONTEXT_FOCUS = "context.focus";
 

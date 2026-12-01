@@ -2,6 +2,10 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentEvent;
+import dev.vexelray.maistro.agent.AgentSession;
+import dev.vexelray.maistro.agent.Compaction;
+import dev.vexelray.maistro.archive.ConversationCodec;
+import dev.vexelray.maistro.session.SessionState;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.assets.AssetDesk;
 import dev.vexelray.maistro.data.Change;
@@ -279,6 +283,29 @@ class HostTest {
         host.merge("b1");
         assertTrue(of(Up.Merged.class).isEmpty());
         assertEquals(Host.BRANCH_BUSY, of(Up.Status.class).getLast().text());
+    }
+
+    @Test
+    void theCompactionChangesForEveryStrandAndIsSaidOnce() {
+        assertEquals(Compaction.CLAUDE_CODE, host.compaction(), "as the launch says, which here is nothing");
+        host.compactAs(true, 70, 200_000);
+        host.compactAs(true, 70, 200_000);
+        List<Up.CompactionSet> set = of(Up.CompactionSet.class);
+        assertEquals(1, set.size(), "the same again says nothing");
+        assertEquals(70, set.getFirst().percent());
+        assertEquals(Compaction.KEEP, set.getFirst().keep(), "what a summary keeps stays the host's");
+        assertEquals(new Compaction(true, 70, 200_000, Compaction.KEEP), host.compaction());
+        AgentSession.Options o = host.agentOptions(Path.of("claude.exe"));
+        assertEquals("70", o.environment().get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"));
+        assertTrue(o.appendSystemPrompt().contains("## Compact Instructions"));
+    }
+
+    @Test
+    void resumingTakesTheConversationsCompaction() {
+        Compaction off = new Compaction(false, 0, 0, "Keep every path.");
+        host.resume(ConversationCodec.encode(SessionState.startingAt(1).withCompaction(off).saved(2)));
+        assertEquals(off, host.compaction());
+        assertEquals("1", host.agentOptions(Path.of("claude.exe")).environment().get("DISABLE_AUTO_COMPACT"));
     }
 
     @Test

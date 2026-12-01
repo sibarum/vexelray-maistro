@@ -298,3 +298,15 @@ Win32 calls in another process to raise it.
 What the framework could do: a single-instance seam, where a second launch's arguments reach the running instance as
 a message (as `Relaunch` reaches a new one), and `focus()` on the main window reachable from a part, so a window
 raises itself when the process that has the foreground lets it (`AllowSetForegroundWindow`).
+
+## FN-18 · `click` on a field below a scroller's fold answered `ok 0,0` and pressed nothing 🔬
+
+`compact-setting.txt` clicks the SESSION section's "compacts at" field (`context.compact`), which sits below the
+fold of the context pane's vertical scroller. The guide (ottermate.md, *Find something, and go to it*) says `click`
+reveals a scrolled-away target before it presses. Of two runs that clicked it so, one, straight after a turn ended,
+answered `ok 0,0`: nothing was focused, the typed `seventy` and Enter went nowhere, and the next `await` timed out. The script now says `go context.compact` and `settle` before each
+`click`, which landed at `1323,863` both times. Measured on 2026-11-30, vexelray-gui as checked out then.
+
+What it costs: a script that clicks below a fold passes or fails by timing, and the failure points at the `await`
+after it, not at the click. What the framework could do: have `click` answer `err` when the point it would press is
+outside every window (0,0 is the frame's corner, not the field), and reveal as `go` does before it takes the point.

@@ -1,5 +1,6 @@
 package dev.vexelray.maistro.session;
 
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.data.Change;
@@ -89,6 +90,8 @@ public final class SessionFold {
         s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost(),
                 f.on(), e.behind())));
         s.on(Wire.FORK_SWITCHED, (st, e) -> st.withFork(f -> f.switched(e.on())));
+        s.on(Wire.COMPACTION_SET, (st, e) -> st.withCompaction(
+                new Compaction(e.auto(), e.percent(), e.window(), e.keep())));
     }
 
     // ------------------------------------------------------------------ helpers
