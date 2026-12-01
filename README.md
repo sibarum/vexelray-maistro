@@ -420,7 +420,11 @@ The session data is checked with `fake-claude.cmd`, `--host=local` and a home of
 ticks one, edits the other, renames a heading, removes an empty one, adds a heading and an item under it and removes
 that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back from the session folder's
 `data.jsonl`, which reads as the nine changes made. Edit, Rename and Remove are lines of each row's ⋯ menu
-(`data.<h>.more`, `data.<h>.<i>.more`), which the script opens and then picks a line of by name (FN-19).
+(`data.<h>.more`, `data.<h>.<i>.more`), which the script opens and then picks a line of by its landmark
+(`menu.edit`, `menu.rename`, `menu.remove`: ottermate names each line that can be chosen; a greyed one has none).
+`data-move.txt`, the same way, adds two tasks, moves the first down (`menu.move-down`), moves it to Decisions through
+the "Move to" submenu (`menu.move-to`, then `menu.decisions`), and moves Objectives below Tasks; `data.jsonl` reads
+as two adds, two `move_item` and one `move_heading`.
 `data-agent.txt`, with `fake-claude-data.cmd`, has the agent tick off a task the person added and note a decision
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).

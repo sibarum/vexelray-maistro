@@ -14,7 +14,7 @@ settle
 go data.2.2.more
 click data.2.2.more
 settle
-click "Edit"
+click menu.edit
 settle
 key CTRL+A
 type Write the unit tests
@@ -23,7 +23,7 @@ await data.2.2.text Write the unit tests
 go data.4.more
 click data.4.more
 settle
-click "Rename"
+click menu.rename
 settle
 key CTRL+A
 type Choices
@@ -32,7 +32,7 @@ await data.4.name Choices
 go data.5.more
 click data.5.more
 settle
-click "Remove"
+click menu.remove
 settle
 click data.heading.field
 type Risks
@@ -46,7 +46,7 @@ await data.5.1.text The disk fills
 go data.5.1.more
 click data.5.1.more
 settle
-click "Remove"
+click menu.remove
 settle
 tree
 shot target/data.png

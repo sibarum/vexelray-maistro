@@ -10,13 +10,20 @@ import sibarum.atchung.Topic;
  * @param op      what was chosen
  * @param heading the heading's id: the one chosen for, or the one its item is under
  * @param item    the item's id; empty for a heading's own line
+ * @param to      for {@link Op#ITEM_TO}, the heading it goes to; empty otherwise
  */
-record ListAction(Op op, String heading, String item) {
+record ListAction(Op op, String heading, String item, String to) {
 
     static final Topic<ListAction> TOPIC = Topic.edge(ListAction.class);
 
     ListAction {
         item = item == null ? "" : item;
+        to = to == null ? "" : to;
+    }
+
+    /** A line that goes nowhere else. */
+    ListAction(Op op, String heading, String item) {
+        this(op, heading, item, "");
     }
 
     /** Each line is a method on the pane, so there is no switch to keep in step with this list. */
@@ -47,6 +54,41 @@ record ListAction(Op op, String heading, String item) {
             @Override
             void on(DataPane pane, ListAction a) {
                 pane.removeItem(a.item());
+            }
+        },
+        /** One place up its heading's list. */
+        ITEM_UP {
+            @Override
+            void on(DataPane pane, ListAction a) {
+                pane.moveItem(a.item(), -1);
+            }
+        },
+        /** One place down its heading's list. */
+        ITEM_DOWN {
+            @Override
+            void on(DataPane pane, ListAction a) {
+                pane.moveItem(a.item(), 1);
+            }
+        },
+        /** To the end of another heading's list. */
+        ITEM_TO {
+            @Override
+            void on(DataPane pane, ListAction a) {
+                pane.moveItemTo(a.item(), a.to());
+            }
+        },
+        /** One place up the headings. */
+        HEADING_UP {
+            @Override
+            void on(DataPane pane, ListAction a) {
+                pane.moveHeading(a.heading(), -1);
+            }
+        },
+        /** One place down the headings. */
+        HEADING_DOWN {
+            @Override
+            void on(DataPane pane, ListAction a) {
+                pane.moveHeading(a.heading(), 1);
             }
         };
 

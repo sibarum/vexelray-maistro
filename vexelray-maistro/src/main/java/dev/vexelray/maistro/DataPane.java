@@ -135,13 +135,52 @@ final class DataPane {
         send.test(Change.removeItem(item));
     }
 
+    /** One place up ({@code by} -1) or down (+1) its heading's list; nothing at either end. */
+    void moveItem(String item, int by) {
+        for (SessionData.Heading h : shown.headings()) {
+            int at = index(h.items(), item, SessionData.Item::id);
+            if (at >= 0) {
+                int to = at + by;
+                if (to >= 0 && to < h.items().size()) {
+                    send.test(Change.moveItem(item, h.id(), to));
+                }
+                return;
+            }
+        }
+    }
+
+    /** To the end of heading {@code to}'s list. */
+    void moveItemTo(String item, String to) {
+        send.test(Change.moveItem(item, to, Change.END));
+    }
+
+    /** One place up ({@code by} -1) or down (+1) the headings; nothing at either end. */
+    void moveHeading(String heading, int by) {
+        List<SessionData.Heading> hs = shown.headings();
+        int to = index(hs, heading, SessionData.Heading::id) + by;
+        if (to >= 0 && to < hs.size() && to - by >= 0) {
+            send.test(Change.moveHeading(heading, to));
+        }
+    }
+
+    /** Where the one with {@code id} is in {@code list}; -1 if it is not there. */
+    private static <T> int index(List<T> list, String id, java.util.function.Function<T, String> idOf) {
+        for (int i = 0; i < list.size(); i++) {
+            if (idOf.apply(list.get(i)).equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /** Bring the lists up to {@code data}. Called on every change to the model; does nothing unless the data changed. */
     synchronized void show(SessionData data) {
         if (data.equals(shown)) {
             return;
         }
         shown = data;
-        sections.reconcile(data.headings(), (h, node) -> headings.get(h.id()).show(h));
+        List<SessionData.Heading> hs = data.headings();
+        sections.reconcile(hs, (h, node) -> headings.get(h.id()).show(h, hs));
         mark(data);
     }
 
@@ -272,19 +311,26 @@ final class DataPane {
                     .children(top, nameField.node(), list, field.node());
         }
 
-        void show(SessionData.Heading h) {
+        /** Show {@code h}, one of {@code all}: where it is among them says which way it can move. */
+        void show(SessionData.Heading h, List<SessionData.Heading> all) {
             now = h;
             name.text(h.name());
             add.tip("Add an item to " + h.name());
-            more.tip("Rename or remove " + h.name());
-            // Remove stays in the menu, greyed, while it cannot be used, so the menu does not change shape as items
-            // come and go.
+            more.tip("Rename, move or remove " + h.name());
+            int at = index(all, id, SessionData.Heading::id);
+            // A line that cannot apply stays in the menu, greyed, so the menu does not change shape as things move.
             more.menu(Menu.builder()
                     .item(Icon.EDIT, "Rename", lists, new ListAction(ListAction.Op.RENAME, id, ""))
+                    .item(Icon.ARROW_UP, "Move up", at > 0, lists, new ListAction(ListAction.Op.HEADING_UP, id, ""))
+                    .item(Icon.ARROW_DOWN, "Move down", at < all.size() - 1, lists,
+                            new ListAction(ListAction.Op.HEADING_DOWN, id, ""))
+                    .separator()
                     .item(Icon.CLOSE, h.items().isEmpty() ? "Remove" : "Remove (take its items out first)",
                             h.items().isEmpty(), lists, new ListAction(ListAction.Op.REMOVE_HEADING, id, ""))
                     .build());
-            rows.reconcile(h.items(), (i, node) -> items.get(i.id()).show(i));
+            List<SessionData.Item> is = h.items();
+            rows.reconcile(is, (i, node) -> items.get(i.id()).show(i, index(is, i.id(), SessionData.Item::id),
+                    is.size(), all));
         }
 
         /** Turn the name into a field to change it in. */
@@ -335,14 +381,18 @@ final class DataPane {
         final Node root;
         final IconButton tick;
         final Node text;
-        /** Edit, and Remove: the row's one button besides its tick, so the text keeps the width. */
+        /** Edit, move and remove: the row's one button besides its tick, so the text keeps the width. */
         final IconButton more;
         final TextField field;
         final Node who;
         final List<Subscription> presses = new ArrayList<>();
+        final String heading;
+        final String id;
         SessionData.Item now;
 
         ItemView(String heading, String id) {
+            this.heading = heading;
+            this.id = id;
             tick = new IconButton(gui, Icon.CHECK, "Done").size(Type.TARGET, Type.ICON).toggle(true);
             // Plain wrapping text, edited from the row's menu as a heading is renamed from its own: a long item wraps
             // rather than running into the button beside it.
@@ -352,12 +402,9 @@ final class DataPane {
             field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
             who = gui.text("added by the agent").font(Type.MONO).textSize(Type.LABEL)
                     .textColor(gui.theme().color(Role.DIM));
-            // The menu names this item by id, so it is declared once: its lines do not change with the item.
-            more = new IconButton(gui, Icon.MORE, "More").size(Type.TARGET, Type.ICON).tip("Edit or remove this item")
-                    .menu(Menu.builder()
-                            .item(Icon.EDIT, "Edit", lists, new ListAction(ListAction.Op.EDIT, heading, id))
-                            .item(Icon.CLOSE, "Remove", lists, new ListAction(ListAction.Op.REMOVE_ITEM, heading, id))
-                            .build());
+            // Its menu is declared as it is shown, since where it can move depends on where it is.
+            more = new IconButton(gui, Icon.MORE, "More").size(Type.TARGET, Type.ICON)
+                    .tip("Edit, move or remove this item");
             presses.add(Presses.on(gui, tick, () -> send.test(Change.tickItem(id, !now.done()))));
             presses.add(Presses.submitted(gui, field, t -> {
                 field.node().visible(false);
@@ -381,8 +428,24 @@ final class DataPane {
             gui.focus(field.node());
         }
 
-        void show(SessionData.Item i) {
+        /** Show {@code i}, at {@code at} of {@code count} under its heading, which is one of {@code all}. */
+        void show(SessionData.Item i, int at, int count, List<SessionData.Heading> all) {
             now = i;
+            Menu.Builder to = Menu.builder();
+            for (SessionData.Heading h : all) {
+                if (!h.id().equals(heading)) {
+                    to.item(h.name(), lists, new ListAction(ListAction.Op.ITEM_TO, heading, id, h.id()));
+                }
+            }
+            more.menu(Menu.builder()
+                    .item(Icon.EDIT, "Edit", lists, new ListAction(ListAction.Op.EDIT, heading, id))
+                    .item(Icon.ARROW_UP, "Move up", at > 0, lists, new ListAction(ListAction.Op.ITEM_UP, heading, id))
+                    .item(Icon.ARROW_DOWN, "Move down", at < count - 1, lists,
+                            new ListAction(ListAction.Op.ITEM_DOWN, heading, id))
+                    .submenu("Move to", to.build())
+                    .separator()
+                    .item(Icon.CLOSE, "Remove", lists, new ListAction(ListAction.Op.REMOVE_ITEM, heading, id))
+                    .build());
             // Not done, the tick is drawn faint, so a list reads at a glance as what is left and what is done.
             tick.ink(i.done() ? Role.DIM : Role.FAINT);
             tick.on(i.done()).tip(i.done() ? "Done: press to mark it not done" : "Press to mark it done");

@@ -7,6 +7,8 @@ import dev.vexelray.framework.shell.VexelApplication;
 import dev.vexelray.maistro.agent.AgentEvent;
 import dev.vexelray.maistro.agent.Json;
 import dev.vexelray.maistro.chat.Turn;
+import dev.vexelray.maistro.data.Change;
+import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.host.Host;
 import dev.vexelray.maistro.host.HostServer;
 import dev.vexelray.maistro.host.Lane;
@@ -662,6 +664,67 @@ class UiTest {
     void aToolCallIsDescribedByWhatItActsOn() {
         assertEquals("src/Main.java", Host.describe("Read", Json.parse("{\"file_path\":\"src/Main.java\"}")));
         assertEquals("{\"x\":1}", Host.describe("Other", Json.parse("{\"x\":1}")));
+    }
+
+    /** The ids of heading {@code h}'s items, in order, as the model has them. */
+    private List<String> itemsOf(String h) {
+        return wiring.model().doc().session().data().headings().stream().filter(x -> x.id().equals(h)).findFirst()
+                .orElseThrow().items().stream().map(SessionData.Item::text).toList();
+    }
+
+    private List<String> headingIds() {
+        return wiring.model().doc().session().data().headings().stream().map(SessionData.Heading::id).toList();
+    }
+
+    private long dataVersion() {
+        return wiring.model().doc().session().data().version();
+    }
+
+    /** Wait until the data has moved past {@code version}: a change is made on the host's desk, after a sync. */
+    private void changedSince(long version) throws InterruptedException {
+        eventually("the data to change", () -> { sync(); return dataVersion() > version; });
+    }
+
+    /** {@code a}, chosen from a row's ⋯ menu, done by the pane as it shows the model now; {@code moves} if it should. */
+    private void choose(ListAction a, boolean moves) throws InterruptedException {
+        long before = dataVersion();
+        DataPane pane = wiring.ui().context().data();
+        pane.show(wiring.model().doc().session().data());
+        pane.act(a);
+        sync();
+        if (moves) {
+            changedSince(before);
+        }
+    }
+
+    private String itemId(String h, String text) {
+        return wiring.model().doc().session().data().headings().stream().filter(x -> x.id().equals(h)).findFirst()
+                .orElseThrow().items().stream().filter(i -> i.text().equals(text)).findFirst().orElseThrow().id();
+    }
+
+    @Test
+    void aRowsMenuMovesItsItemAndItsHeadingAndNothingPastEitherEnd() throws InterruptedException {
+        for (String t : List.of("one", "two", "three")) {
+            long before = dataVersion();
+            assertTrue(wiring.client().changeData(Change.addItem("tasks", t)));
+            changedSince(before);
+        }
+        choose(new ListAction(ListAction.Op.ITEM_DOWN, "tasks", itemId("tasks", "one")), true);
+        assertEquals(List.of("two", "one", "three"), itemsOf("tasks"));
+        choose(new ListAction(ListAction.Op.ITEM_UP, "tasks", itemId("tasks", "three")), true);
+        assertEquals(List.of("two", "three", "one"), itemsOf("tasks"));
+        choose(new ListAction(ListAction.Op.ITEM_UP, "tasks", itemId("tasks", "two")), false);
+        assertEquals(List.of("two", "three", "one"), itemsOf("tasks"), "the first goes no higher");
+        choose(new ListAction(ListAction.Op.ITEM_TO, "tasks", itemId("tasks", "three"), "decisions"), true);
+        assertEquals(List.of("two", "one"), itemsOf("tasks"));
+        assertEquals(List.of("three"), itemsOf("decisions"));
+
+        List<String> before = headingIds();
+        choose(new ListAction(ListAction.Op.HEADING_DOWN, before.getFirst(), ""), true);
+        assertEquals(List.of(before.get(1), before.getFirst()), headingIds().subList(0, 2));
+        String last = headingIds().getLast();
+        choose(new ListAction(ListAction.Op.HEADING_DOWN, last, ""), false);
+        assertEquals(last, headingIds().getLast(), "the last goes no lower");
     }
 
     private static AgentEvent.Result result(boolean success, double cost, int turns) {

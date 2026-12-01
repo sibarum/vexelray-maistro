@@ -437,7 +437,8 @@ require:
    rename and remove (disabled while it has items), each item with its tick (faint while not done), its text
    (pressed, a field), "agent" when the agent added it, and remove; then a field for a new heading. Headings and
    items are kept in step by key (`Keyed`), so a field being typed in survives a change elsewhere. Who made a change
-   is `Asset.By` for now. Moving by hand and undo are not in the window yet.
+   is `Asset.By` for now. An item moves from its row's ⋯ menu (up, down, or to the end of another heading's list),
+   and a heading from its own (up or down), greyed where it would not move; undo is not in the window yet.
    *6b built 2026-11-29: the main agent's side.* `maistro-session` gains `data` (the lists, each heading and item
    with its id, and the version) and `change_data` (up to 50 changes, made in order as the agent's against the version
    it read; each answered applied with its id, or refused saying why, then the data after; an error only when none
