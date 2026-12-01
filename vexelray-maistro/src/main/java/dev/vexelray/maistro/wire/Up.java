@@ -244,6 +244,14 @@ public final class Up {
     public record ForkSwitched(long seq, @Field(nonNull = true) String strand, boolean on) implements Event {
     }
 
+    /**
+     * Claude Code is compacting the strand's conversation: for a {@code /compact}, or at the start of a turn when it
+     * has filled. What comes next says how it went: a note of the compaction, or of its failure.
+     */
+    @IntrabufMessage(name = "maistro.Compacting", id = 2130, compat = Compat.BACKWARD)
+    public record Compacting(long seq, @Field(nonNull = true) String strand) implements Event {
+    }
+
     /** The conversation compacts as said now ({@code agent.Compaction}): its setting, saved with it. */
     @IntrabufMessage(name = "maistro.CompactionSet", id = 2129, compat = Compat.BACKWARD)
     public record CompactionSet(long seq, @Field(nonNull = true) String strand, boolean auto, int percent, long window,

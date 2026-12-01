@@ -424,8 +424,11 @@ that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back f
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
 `compact.txt`, with `fake-claude-compact.cmd`, adds a task, sends a message, then `/compact`, which the stand-in
-answers as Claude Code 2.1.330 does (`real-compact.jsonl`), then "after": the transcript notes "Compacted the conversation: 5,664 tokens to 2,245",
-and in `target/fake-claude-stdin.txt` only that last message begins with the lists.
+answers as Claude Code 2.1.330 does (`real-compact.jsonl`), taking a second and a half, during which the status line
+says "agent: compacting the conversation"; the transcript notes "Compacted the conversation: 5,664 tokens to 2,245".
+Then `/compact please fail`, which the stand-in fails as the real one did (`real-compact-failed.jsonl`), and the
+transcript notes that it "could not compact the conversation (too_few_groups)". Then "after": in
+`target/fake-claude-stdin.txt` only that last message begins with the lists, since a slash command is sent as typed.
 `compact-real.txt` sees an automatic one from a signed-in Claude Code, with `-Dmaistro.compact=50%`,
 `-Dmaistro.compact.window=60000` and `-Dmaistro.fork=off` in `-Dapp.jvmArgs` and `--model=claude-haiku-5-5`: the
 third of three one-word turns starts with a compaction, noted above its reply.

@@ -13,12 +13,18 @@ await status.agent idle
 click composer
 type /compact
 key ENTER
+await status.agent compacting the conversation
 await transcript Compacted the conversation: 5,664 tokens to 2,245, as a summary.
+await status.agent idle
+click composer
+type /compact please fail
+key ENTER
+await transcript Claude Code could not compact the conversation (too_few_groups): it goes on as it was.
 await status.agent idle
 click composer
 type after
 key ENTER
-await transcript Surprise drives what the cache keeps.
+await transcript YOU after MAISTRO Surprise drives what the cache keeps.
 await status.agent idle
 settle
 shot target/compact.png

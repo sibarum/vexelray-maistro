@@ -253,8 +253,11 @@ when, and what the summary keeps; Claude Code alone decides how short it is (`ag
   Maistro. `-Dmaistro.compact.keep=<instructions>` replaces it for a new conversation, and `none` drops it; it is saved
   with the conversation too, and the window does not change it yet.
 - **Where it falls.** An automatic compaction comes at the start of a turn, after the message that set it off and
-  before the reply. With one turn before it, it failed (`too_few_groups`), which is not shown yet. The transcript
-  notes each one with the tokens before and after, and the next message is given the lists.
+  before the reply. While it runs, the strand's activity is "compacting the conversation". With one turn before it,
+  it failed (`too_few_groups`, `real-compact-failed.jsonl`) and the turn went on as it was; the transcript notes that
+  too. A compaction that worked is noted with the tokens before and after, and the next message is given the lists;
+  a slash command is never given them, since Claude Code runs one only when it begins the message, so they wait for
+  the message after it.
 
 ### Briefs, reports and memory
 

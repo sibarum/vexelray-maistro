@@ -72,7 +72,8 @@ public final class EventParser {
             out.add(new AgentEvent.SessionInit(sessionId, v.get("model").asString(), v.get("cwd").asString(),
                     v.get("permissionMode").asString(), v.get("claude_code_version").asString(), tools, v));
         } else if (subtype.equals("status")) {
-            out.add(new AgentEvent.Status(v.get("status").asString(), sessionId));
+            out.add(new AgentEvent.Status(v.get("status").asString(), sessionId, v.get("compact_result").asString(),
+                    v.get("compact_error").asString()));
         } else if (subtype.equals("compact_boundary")) {
             JsonValue m = v.get("compact_metadata");
             out.add(new AgentEvent.Compacted(m.get("trigger").asString(), m.get("pre_tokens").asLong(0),

@@ -100,8 +100,24 @@ public interface AgentEvent {
         }
     }
 
-    /** {@code system/status}, e.g. {@code "requesting"} while a model request is in flight. */
-    record Status(String status, String sessionId) implements AgentEvent {
+    /**
+     * {@code system/status}, e.g. {@code "requesting"} while a model request is in flight, or {@code "compacting"}.
+     * The status after a compaction is empty, with {@code compactResult} {@code "success"} or {@code "failed"}, and
+     * for a failure {@code compactError} saying why ({@code "too_few_groups"}, real-compact-failed.jsonl); both are
+     * empty otherwise.
+     */
+    record Status(String status, String sessionId, String compactResult, String compactError) implements AgentEvent {
+
+        /** A status that is not the end of a compaction. */
+        public Status(String status, String sessionId) {
+            this(status, sessionId, "", "");
+        }
+
+        /** Claude Code tried to compact the conversation and could not. */
+        public boolean compactionFailed() {
+            return compactResult.equals("failed");
+        }
+
         @Override
         public void to(Sink l) {
             l.onStatus(this);

@@ -308,11 +308,12 @@ public final class Lane implements AgentListener {
     /**
      * {@code prompt} as it is written to the process: the first message to a process started with {@code --resume}, or
      * the first after a compaction, begins with the session's data, when there is any, since the agent then knows it
-     * only from before, or from a summary; every other message as it is. The transcript keeps what was said, not this.
+     * only from before, or from a summary; every other message as it is. A slash command ({@link #isCommand}) goes as
+     * it is too, and the data waits for the message after it. The transcript keeps what was said, not this.
      */
     private String briefed(String prompt) {
         synchronized (this) {
-            if (!brief) {
+            if (!brief || isCommand(prompt)) {
                 return prompt;
             }
             brief = false;
@@ -323,6 +324,14 @@ public final class Lane implements AgentListener {
         }
         LOG.info("giving strand {}'s Claude Code the session's data at version {}", id, data.version());
         return "[Maistro: " + data.prompt() + "]\n\n" + prompt;
+    }
+
+    /**
+     * Whether {@code prompt} is a slash command, such as {@code /compact}: Claude Code runs one only when it begins
+     * the message, so nothing may go in front of it.
+     */
+    static boolean isCommand(String prompt) {
+        return prompt.stripLeading().startsWith("/");
     }
 
     /** Start a process whose events count while the lane is at generation {@code g}. Blocks. */
@@ -405,6 +414,23 @@ public final class Lane implements AgentListener {
     public void onSessionInit(AgentEvent.SessionInit e) {
         remember(e.sessionId());
         emit(Wire.STARTED, seq -> new Up.Started(seq, id, e.sessionId(), e.model(), e.cwd()));
+    }
+
+    /**
+     * Claude Code says how it is getting on: compacting the conversation is shown as the strand's activity, and a
+     * compaction that failed as a note, since the conversation then goes on as it was and nothing else would say so
+     * (real-compact-failed.jsonl). Every other status is the turn's own business.
+     */
+    @Override
+    public void onStatus(AgentEvent.Status e) {
+        if (e.status().equals("compacting")) {
+            emit(Wire.COMPACTING, seq -> new Up.Compacting(seq, id));
+        } else if (e.compactionFailed()) {
+            String why = e.compactError().isEmpty() ? "" : " (" + e.compactError() + ")";
+            LOG.info("strand {}'s Claude Code could not compact its conversation{}", id, why);
+            emit(Wire.NOTE, seq -> new Up.Note(seq, id,
+                    "Claude Code could not compact the conversation" + why + ": it goes on as it was.", false));
+        }
     }
 
     /**

@@ -42,6 +42,8 @@ public final class SessionFold {
 
     /** What a strand is doing while its messages are kept back until Claude Code is signed in. */
     public static final String WAITING_FOR_SIGN_IN = "waiting for sign-in";
+    /** What a strand is doing while Claude Code compacts its conversation, until the turn goes on or ends. */
+    public static final String COMPACTING = "compacting the conversation";
 
     /** How far from a node its neighbourhood reaches: the node and what it links to directly. */
     public static final int NEIGHBOURHOOD = 1;
@@ -90,6 +92,7 @@ public final class SessionFold {
         s.on(Wire.FORK_STATE, (st, e) -> st.withFork(f -> new Forking(e.state(), e.detail(), e.runs(), e.cost(),
                 f.on(), e.behind())));
         s.on(Wire.FORK_SWITCHED, (st, e) -> st.withFork(f -> f.switched(e.on())));
+        s.on(Wire.COMPACTING, (st, e) -> strand(st, e, x -> x.withActivity(COMPACTING, true)));
         s.on(Wire.COMPACTION_SET, (st, e) -> st.withCompaction(
                 new Compaction(e.auto(), e.percent(), e.window(), e.keep())));
     }

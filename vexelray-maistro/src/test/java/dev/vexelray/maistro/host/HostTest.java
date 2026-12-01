@@ -204,6 +204,27 @@ class HostTest {
     }
 
     @Test
+    void aSlashCommandIsOneOnlyAtTheStart() {
+        assertTrue(Lane.isCommand("/compact"));
+        assertTrue(Lane.isCommand("  /compact keep the paths"));
+        assertFalse(Lane.isCommand("[Maistro: the lists]\n\n/compact"));
+        assertFalse(Lane.isCommand("compact /now"));
+    }
+
+    @Test
+    void compactingIsSaidAndAFailureIsNoted() {
+        Lane main = host.lane(Host.MAIN);
+        main.onStatus(new AgentEvent.Status("compacting", "s-1"));
+        main.onStatus(new AgentEvent.Status("", "s-1", "failed", "too_few_groups"));
+        main.onStatus(new AgentEvent.Status("", "s-1", "success", ""));
+        main.onStatus(new AgentEvent.Status("requesting", "s-1"));
+        assertEquals(1, of(Up.Compacting.class).size());
+        assertEquals(List.of("Claude Code could not compact the conversation (too_few_groups): it goes on as it was."),
+                of(Up.Note.class).stream().map(Up.Note::text).toList());
+        assertFalse(of(Up.Note.class).getFirst().failed(), "the conversation goes on; nothing failed that needs doing");
+    }
+
+    @Test
     void signingInAgainSendsTheKeptMessage() {
         host.account(false);
         host.say(say(Host.MAIN, "hello"));

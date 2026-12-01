@@ -112,6 +112,26 @@ class EventParserTest {
                 "the summary followed the compact instructions");
     }
 
+    /**
+     * A compaction that failed, from Claude Code 2.1.330 signed in with a 40,000-token window at 50%
+     * (real-compact-failed.jsonl, 2026-11-30): four messages sent at once became one turn after the first, and the
+     * compaction at its start failed for having too few turns before it. The turn then went on as it was.
+     */
+    @Test
+    void realFailedCompaction() {
+        Recorder r = parseAll(fixture("real-compact-failed.jsonl"));
+        assertTrue(r.all(AgentEvent.Compacted.class).isEmpty(), "no boundary: nothing was compacted");
+        List<AgentEvent.Status> s = r.all(AgentEvent.Status.class);
+        assertEquals("compacting", s.getFirst().status());
+        assertFalse(s.getFirst().compactionFailed());
+        AgentEvent.Status after = s.get(1);
+        assertEquals("", after.status());
+        assertTrue(after.compactionFailed());
+        assertEquals("too_few_groups", after.compactError());
+        assertEquals(2, r.all(AgentEvent.Result.class).size());
+        assertTrue(r.all(AgentEvent.Result.class).getLast().success(), "the turn went on and ended well");
+    }
+
     @Test
     void realNotLoggedInTurn() {
         Recorder r = parseAll(fixture("real-not-logged-in.jsonl"));

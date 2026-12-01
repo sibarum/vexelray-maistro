@@ -104,6 +104,8 @@ public final class Wire {
             MessageType.of(Up_ForkSwitchedIntrabuf.CODEC, Up.ForkSwitched.class);
     public static final MessageType<Up.CompactionSet> COMPACTION_SET =
             MessageType.of(Up_CompactionSetIntrabuf.CODEC, Up.CompactionSet.class);
+    public static final MessageType<Up.Compacting> COMPACTING =
+            MessageType.of(Up_CompactingIntrabuf.CODEC, Up.Compacting.class);
 
     /** Every type, down and up: a test walks this to round-trip each one. */
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
@@ -113,7 +115,7 @@ public final class Wire {
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
             ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED,
-            DATA_CHANGED, FORK_STATE, FORK_SWITCHED, COMPACTION_SET);
+            DATA_CHANGED, FORK_STATE, FORK_SWITCHED, COMPACTION_SET, COMPACTING);
 
     // ---- a window's inbox (slice 4a): not a session's, so in a registry of its own
 
