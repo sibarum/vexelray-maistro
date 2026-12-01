@@ -19,10 +19,21 @@ import java.util.Optional;
  * what it touches was changed since then by someone else: it never undoes what the person just did. The person's own
  * changes are never refused for that, since the person sees the lists as they are: the person's edits win.
  *
+ * <h2>Undo</h2>
+ *
+ * <p>Each change applied is kept, with the change that undoes it, on a stack of at most {@link #UNDO_DEPTH}
+ * ({@link #undoable}). An undo is that change, made by the person, naming the version it undoes; it applies only to the
+ * top of the stack, and takes it off. Since everything after the top has been undone, what an undo puts back is just as
+ * it was. The stack is folded from the log like the rest, so the window knows what Undo would do without asking.
+ *
  * @param headings the lists, in order
  * @param version  how many changes have been applied
+ * @param undoable the changes that can be undone, the latest last
  */
-public record SessionData(List<Heading> headings, long version) {
+public record SessionData(List<Heading> headings, long version, List<Step> undoable) {
+
+    /** How many changes back Undo goes. */
+    public static final int UNDO_DEPTH = 50;
 
     /** The most an item says, in characters: a line, not a document. */
     public static final int ITEM_MAX = 500;
@@ -43,6 +54,29 @@ public record SessionData(List<Heading> headings, long version) {
 
     public SessionData {
         headings = List.copyOf(headings);
+        undoable = List.copyOf(undoable);
+    }
+
+    /** Data with nothing to undo. */
+    public SessionData(List<Heading> headings, long version) {
+        this(headings, version, List.of());
+    }
+
+    /**
+     * A change that can be undone.
+     *
+     * @param version the version it made
+     * @param what    what it did, as the Undo line names it
+     * @param by      who made it
+     * @param inverse the change that undoes it, as asked for
+     * @param itemBy  for an item it removed, who added that item, so it is put back as theirs; otherwise {@code by}
+     */
+    public record Step(long version, String what, Author by, Change inverse, Author itemBy) {
+    }
+
+    /** What Undo would undo now: the latest change not yet undone, if any is within {@link #UNDO_DEPTH}. */
+    public Optional<Step> nextUndo() {
+        return undoable.isEmpty() ? Optional.empty() : Optional.of(undoable.getLast());
     }
 
     private static Heading start(String id, String name) {
@@ -121,7 +155,37 @@ public record SessionData(List<Heading> headings, long version) {
         return Optional.empty();
     }
 
-    /** The item {@code id}, and the heading it is under. */
+    /** The heading item {@code id} is under. */
+    public Optional<Heading> headingOf(String id) {
+        for (Heading h : headings) {
+            if (index(h.items(), id) >= 0) {
+                return Optional.of(h);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Where item {@code id} is in {@code items}; -1 if it is not there. */
+    static int index(List<Item> items, String id) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Where heading {@code id} is in {@code headings}; -1 if it is not there. */
+    static int headingIndex(List<Heading> headings, String id) {
+        for (int i = 0; i < headings.size(); i++) {
+            if (headings.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The item {@code id}. */
     public Optional<Item> item(String id) {
         for (Heading h : headings) {
             for (Item i : h.items()) {
@@ -165,7 +229,28 @@ public record SessionData(List<Heading> headings, long version) {
 
     /** Apply {@code c}: the data after it and the change as kept, or why it was refused. */
     public Applied apply(Change c) {
-        return c.op().apply(this, c, version + 1);
+        if (c.undoes() != 0 && nextUndo().map(Step::version).orElse(0L) != c.undoes()) {
+            return refuse("Only the latest change not yet undone can be undone, and version " + c.undoes()
+                    + " is not that.");
+        }
+        Applied a = c.op().apply(this, c, version + 1);
+        if (!a.ok()) {
+            return a;
+        }
+        List<Step> steps = new ArrayList<>(undoable);
+        if (c.undoes() != 0) {
+            steps.removeLast();
+        } else {
+            Change kept = a.change();
+            Author itemBy = c.op() == Change.Op.REMOVE_ITEM
+                    ? item(kept.id()).map(Item::by).orElse(kept.by()) : kept.by();
+            steps.add(new Step(version + 1, c.op().said(this, kept), kept.by(), c.op().inverse(this, kept), itemBy));
+            if (steps.size() > UNDO_DEPTH) {
+                steps.removeFirst();
+            }
+        }
+        SessionData after = a.data();
+        return new Applied(new SessionData(after.headings(), after.version(), steps), a.change(), "");
     }
 
     Applied addItem(Change c, long next) {
@@ -255,6 +340,40 @@ public record SessionData(List<Heading> headings, long version) {
             after.add(h.with(items));
         }
         return made(after, c);
+    }
+
+    Applied restoreItem(Change c, long next) {
+        String text = line(c.text(), ITEM_MAX);
+        if (text.isEmpty()) {
+            return refuse("An item says something: its text is empty.");
+        }
+        Optional<Heading> under = heading(c.heading());
+        if (under.isEmpty()) {
+            return refuse(noHeading(c.heading()));
+        }
+        if (item(c.id()).isPresent() || heading(c.id()).isPresent()) {
+            return refuse("There is already something called " + c.id() + ".");
+        }
+        // Put back as the one who added it, when this undoes its removal.
+        Author added = c.undoes() != 0 ? nextUndo().map(Step::itemBy).orElse(c.by()) : c.by();
+        Item back = new Item(c.id(), text, c.done(), added, next, c.by());
+        List<Item> items = new ArrayList<>(under.get().items());
+        items.add(at(c.position(), items.size()), back);
+        return made(replace(under.get().with(items)), c.withText(text));
+    }
+
+    Applied restoreHeading(Change c, long next) {
+        String name = line(c.text(), NAME_MAX);
+        String clash = nameProblem(name, "");
+        if (!clash.isEmpty()) {
+            return refuse(clash);
+        }
+        if (item(c.id()).isPresent() || heading(c.id()).isPresent()) {
+            return refuse("There is already something called " + c.id() + ".");
+        }
+        List<Heading> after = new ArrayList<>(headings);
+        after.add(at(c.position(), after.size()), new Heading(c.id(), name, List.of(), next, c.by()));
+        return made(after, c.withText(name));
     }
 
     Applied addHeading(Change c, long next) {
@@ -388,7 +507,7 @@ public record SessionData(List<Heading> headings, long version) {
     }
 
     private Applied made(List<Heading> next, Change kept) {
-        return new Applied(new SessionData(next, version + 1), kept, "");
+        return new Applied(new SessionData(next, version + 1, undoable), kept, "");
     }
 
     private Applied refuse(String why) {

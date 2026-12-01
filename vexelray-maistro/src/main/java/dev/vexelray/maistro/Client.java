@@ -523,6 +523,16 @@ final class Client implements AutoCloseable {
     }
 
     /**
+     * Undo the change to the session's data made at {@code version}: the one the Undo line names. The host undoes it,
+     * if it is still the latest, and every window shows it; or the status line says why not.
+     */
+    void undoData(long version) {
+        if (!down(Wire.UNDO_DATA, new Down.UndoData(version))) {
+            model.say(NO_HOST_FOR_DATA);
+        }
+    }
+
+    /**
      * Keep the lists current after each turn, or stop: the conversation's switch. The switch moves when the host says
      * it did; with no host attached, the status line says so.
      */

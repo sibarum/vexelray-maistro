@@ -41,6 +41,7 @@ final class Actions {
         ui.context().onAssets(this::addAsset, client::removeAsset, client::noteAsset);
         ui.context().data().onChange(client::changeData);
         ui.context().data().onFork(client::keepListsCurrent, client::updateListsNow);
+        ui.context().data().onUndo(client::undoData);
         ui.context().onCompaction(client::compactAs);
         ui.conversation().onCheckAccount(this::checkAccount);
         ui.conversation().onSignIn(this::signIn, this::cancelSignIn);

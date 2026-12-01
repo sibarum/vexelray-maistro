@@ -49,6 +49,8 @@ public final class Wire {
             MessageType.of(Down_RunForkIntrabuf.CODEC, Down.RunFork.class);
     public static final MessageType<Down.SetCompaction> SET_COMPACTION =
             MessageType.of(Down_SetCompactionIntrabuf.CODEC, Down.SetCompaction.class);
+    public static final MessageType<Down.UndoData> UNDO_DATA =
+            MessageType.of(Down_UndoDataIntrabuf.CODEC, Down.UndoData.class);
 
     // ---- up
 
@@ -111,7 +113,7 @@ public final class Wire {
     public static final java.util.List<MessageType<?>> ALL = java.util.List.of(
             ATTACH, SYNC, SYNCED, ACCOUNT_STATE, SAY, INTERRUPT, ANSWER, ANSWER_ALWAYS, BRANCH, MERGE, ABANDON,
             RESUME, STOP, ADD_ASSET, REMOVE_ASSET, NOTE_ASSET, CHANGE_DATA, SET_FORKING,
-            RUN_FORK, SET_COMPACTION,
+            RUN_FORK, SET_COMPACTION, UNDO_DATA,
             HUMAN_SAID, RELEASED, STARTED, THINKING, TEXT_DELTA, ASSISTANT_TEXT, TOOL_STARTED, TOOL_ENDED,
             ASK_OPENED, ASK_SETTLED, NOTE, FAILED, SIGN_IN_LOST, TURN_ENDED, PROCESS_ENDED, BRANCHED, MERGED,
             ABANDONED, RESUMED, STATUS, SNAPSHOT, STOPPING, ASSET_ADDED, ASSET_REMOVED, ASSET_NOTED,

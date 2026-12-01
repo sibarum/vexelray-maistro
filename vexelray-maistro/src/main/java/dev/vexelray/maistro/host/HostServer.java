@@ -254,6 +254,7 @@ public final class HostServer implements Events, SessionHost {
                 op -> host.changeData(new Change(op, m.id(), m.heading(), m.text(), m.done(), m.position(),
                         Author.PERSON, 0, 0)),
                 () -> host.status("This session host does not know how to " + m.op() + ".")));
+        conduit.subscribe(Wire.UNDO_DATA, (m, ctx) -> host.undoData(m.version()));
         conduit.subscribe(Wire.SET_FORKING, (m, ctx) -> host.keepListsCurrent(m.on()));
         conduit.subscribe(Wire.RUN_FORK, (m, ctx) -> host.updateListsNow());
         conduit.subscribe(Wire.SET_COMPACTION, (m, ctx) -> host.compactAs(m.auto(), m.percent(), m.window()));

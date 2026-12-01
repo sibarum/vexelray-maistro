@@ -167,4 +167,13 @@ public final class Down {
     @IntrabufMessage(name = "maistro.SetCompaction", id = 2020, compat = Compat.BACKWARD)
     public record SetCompaction(boolean auto, int percent, long window) {
     }
+
+    /**
+     * Undo the change made at {@code version} to the session's data, as the person (docs/sessions.md, <i>Undo</i>):
+     * the one the window's Undo line named. The host undoes it if it is still the latest change not yet undone
+     * ({@code data.SessionData#nextUndo}), and otherwise says on the status line that the lists changed since.
+     */
+    @IntrabufMessage(name = "maistro.UndoData", id = 2021, compat = Compat.BACKWARD)
+    public record UndoData(long version) {
+    }
 }

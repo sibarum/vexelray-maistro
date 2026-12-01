@@ -219,13 +219,15 @@ public final class Up {
 
     /**
      * A change was made to the session's data: the change as it was applied and kept, a line of {@code data.jsonl}
-     * ({@code data.Change}), which every client folds as the host did.
+     * ({@code data.Change}), which every client folds as the host did. {@code undoes}, for an undo, is the version of
+     * the change it undoes; 0 for any other.
      */
-    @IntrabufMessage(name = "maistro.DataChanged", id = 2126, compat = Compat.BACKWARD)
+    @IntrabufMessage(name = "maistro.DataChanged", id = 2126, minor = 1, compat = Compat.BACKWARD)
     public record DataChanged(long seq, @Field(nonNull = true) String strand, @Field(nonNull = true) String op,
                               @Field(nonNull = true) String id, @Field(nonNull = true) String heading,
                               @Field(nonNull = true) String text, boolean done, int position,
-                              @Field(nonNull = true) String by, long against, long at) implements Event {
+                              @Field(nonNull = true) String by, long against, long at,
+                              @Field(since = 1) long undoes) implements Event {
     }
 
     /**

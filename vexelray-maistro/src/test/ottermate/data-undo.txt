@@ -1,0 +1,32 @@
+await composer
+await status.host running
+settle
+go data.2.add
+click data.2.add
+settle
+type Fix the build
+key ENTER
+await data.2.1.text Fix the build
+type Write the tests
+key ENTER
+await data.2.2.text Write the tests
+await data.undo.what Write the tests
+go data.2.1.more
+click data.2.1.more
+settle
+click menu.remove
+await data.2.1.text Write the tests
+await data.undo.what removed
+await data.undo.what Fix the build
+go data.undo
+settle
+shot target/data-undo.png
+click data.undo
+await data.2.1.text Fix the build
+await data.2.2.text Write the tests
+await data.undo.what added
+await data.undo.what Write the tests
+click data.undo
+await data.undo.what Fix the build
+settle
+shot target/data-undone.png

@@ -511,35 +511,62 @@ public final class Host implements AutoCloseable {
      * said on the status line. Returns at once.
      */
     public CompletableFuture<SessionData.Applied> changeData(Change asked) {
+        return onDesk("lists", () -> make(asked), why -> new SessionData.Applied(data, null, why));
+    }
+
+    /**
+     * Undo the change made at {@code version} to the session's data, as the person (docs/sessions.md, <i>Undo</i>): if
+     * it is still the latest not yet undone, the change that undoes it is made as any other is, and kept in the log as
+     * the undo of that version. If something was changed since the window named it, nothing is undone and the status
+     * line says so, since what Undo would do now is not what was asked. Returns at once.
+     */
+    public CompletableFuture<SessionData.Applied> undoData(long version) {
         return onDesk("lists", () -> {
-            SessionData.Applied a;
+            Optional<SessionData.Step> next;
             synchronized (dataLock) {
-                long against = asked.by() == Author.PERSON ? data.version() : asked.against();
-                a = data.apply(asked.madeBy(asked.by(), against, System.currentTimeMillis()));
-                if (a.ok()) {
-                    try {
-                        dataFile.append(a.change());
-                    } catch (IOException e) {
-                        LOG.warn("could not write a change to the session's data", e);
-                        a = new SessionData.Applied(data, null, "The change could not be kept: " + e.getMessage());
-                    }
-                }
-                if (a.ok()) {
-                    data = a.data();
-                    Change c = a.change();
-                    LOG.info("data {} by {}: {} (version {})", c.op().label(), c.by().label(), c.id(),
-                            data.version());
-                    emit(Wire.DATA_CHANGED, seq -> new Up.DataChanged(seq, "", c.op().label(), c.id(), c.heading(),
-                            c.text(), c.done(), c.position(), c.by().label(), c.against(), c.at()));
-                    return a;
+                next = data.nextUndo();
+                if (next.isPresent() && next.get().version() == version) {
+                    LOG.info("undoing data version {}: {}", version, next.get().what());
+                    return make(next.get().inverse().undoing(version));
                 }
             }
-            LOG.info("data change refused: {} ({})", asked.op().label(), a.refused());
-            if (asked.by() == Author.PERSON) {
-                status(a.refused());
-            }
-            return a;
+            String why = next.isEmpty() ? "There is nothing in the lists to undo."
+                    : "The lists changed since: Undo now names the latest change, " + next.get().what() + ".";
+            LOG.info("undo of data version {} refused: {}", version, why);
+            status(why);
+            return new SessionData.Applied(data, null, why);
         }, why -> new SessionData.Applied(data, null, why));
+    }
+
+    /** Apply {@code asked}, keep it and say it, or say why not: on the session desk's thread. */
+    private SessionData.Applied make(Change asked) {
+        SessionData.Applied a;
+        synchronized (dataLock) {
+            long against = asked.by() == Author.PERSON ? data.version() : asked.against();
+            a = data.apply(asked.madeBy(asked.by(), against, System.currentTimeMillis()));
+            if (a.ok()) {
+                try {
+                    dataFile.append(a.change());
+                } catch (IOException e) {
+                    LOG.warn("could not write a change to the session's data", e);
+                    a = new SessionData.Applied(data, null, "The change could not be kept: " + e.getMessage());
+                }
+            }
+            if (a.ok()) {
+                data = a.data();
+                Change c = a.change();
+                LOG.info("data {} by {}: {} (version {})", c.op().label(), c.by().label(), c.id(),
+                        data.version());
+                emit(Wire.DATA_CHANGED, seq -> new Up.DataChanged(seq, "", c.op().label(), c.id(), c.heading(),
+                        c.text(), c.done(), c.position(), c.by().label(), c.against(), c.at(), c.undoes()));
+                return a;
+            }
+        }
+        LOG.info("data change refused: {} ({})", asked.op().label(), a.refused());
+        if (asked.by() == Author.PERSON) {
+            status(a.refused());
+        }
+        return a;
     }
 
     /**

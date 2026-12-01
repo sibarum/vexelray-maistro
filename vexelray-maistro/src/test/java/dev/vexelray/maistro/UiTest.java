@@ -727,6 +727,26 @@ class UiTest {
         assertEquals(last, headingIds().getLast(), "the last goes no lower");
     }
 
+    @Test
+    void undoNamesTheLatestChangeAndUndoesIt() throws InterruptedException {
+        DataPane pane = wiring.ui().context().data();
+        pane.show(wiring.model().doc().session().data());
+        assertEquals("", pane.undoSays(), "nothing to undo yet: the line is hidden");
+        long before = dataVersion();
+        assertTrue(wiring.client().changeData(Change.addItem("tasks", "Fix the build")));
+        changedSince(before);
+        choose(new ListAction(ListAction.Op.REMOVE_ITEM, "tasks", itemId("tasks", "Fix the build")), true);
+        pane.show(wiring.model().doc().session().data());
+        assertEquals("removed \"Fix the build\"", pane.undoSays());
+
+        before = dataVersion();
+        wiring.client().undoData(wiring.model().doc().session().data().nextUndo().orElseThrow().version());
+        changedSince(before);
+        assertEquals(List.of("Fix the build"), itemsOf("tasks"), "put back");
+        pane.show(wiring.model().doc().session().data());
+        assertEquals("added \"Fix the build\"", pane.undoSays(), "and the line goes one further back");
+    }
+
     private static AgentEvent.Result result(boolean success, double cost, int turns) {
         return new AgentEvent.Result(success, success ? "success" : "error_during_execution", "", "abc-123", cost,
                 10, 8, turns, new AgentEvent.Usage(12, 34, 0, 0), "", Json.parse("{}"));

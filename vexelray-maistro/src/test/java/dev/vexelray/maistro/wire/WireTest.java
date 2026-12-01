@@ -71,12 +71,14 @@ class WireTest {
         roundTrips(Wire.ASSET_ADDED, new Up.AssetAdded(22, "", "folder", "C:/work/lib", "the library", "person", 5L));
         roundTrips(Wire.ASSET_REMOVED, new Up.AssetRemoved(23, "", "C:/work/lib"));
         roundTrips(Wire.ASSET_NOTED, new Up.AssetNoted(24, "", "https://example.com", "docs"));
-        roundTrips(Wire.DATA_CHANGED, new Up.DataChanged(25, "", "tick_item", "i3", "", "", true, -1, "agent", 2L, 9L));
+        roundTrips(Wire.DATA_CHANGED, new Up.DataChanged(25, "", "tick_item", "i3", "", "", true, -1, "agent", 2L, 9L, 0L));
+        roundTrips(Wire.DATA_CHANGED, new Up.DataChanged(26, "", "restore_item", "i3", "tasks", "Fix it", true, 2, "person", 7L, 9L, 6L));
         roundTrips(Wire.FORK_STATE, new Up.ForkState(26, "", "done", "2 changes", 3, 0.0421, 2));
         roundTrips(Wire.FORK_SWITCHED, new Up.ForkSwitched(27, "", false));
         roundTrips(Wire.SET_FORKING, new Down.SetForking(false));
         roundTrips(Wire.RUN_FORK, new Down.RunFork());
         roundTrips(Wire.SET_COMPACTION, new Down.SetCompaction(true, 70, 200_000L));
+        roundTrips(Wire.UNDO_DATA, new Down.UndoData(12L));
         roundTrips(Wire.COMPACTION_SET, new Up.CompactionSet(28, "", false, 0, 0L, "Keep every path."));
         roundTrips(Wire.COMPACTING, new Up.Compacting(29, "main"));
     }
@@ -88,7 +90,7 @@ class WireTest {
             assertTrue(ids.add(t.id()), "id " + t.id() + " is taken twice, the second time by " + t.name());
             assertTrue(t.id() >= 2000 && t.id() < 2200, t.name() + " is outside the session's range");
         }
-        assertEquals(50, ids.size(), "20 down and 30 up");
+        assertEquals(51, ids.size(), "21 down and 30 up");
         Wire.registry();
     }
 }

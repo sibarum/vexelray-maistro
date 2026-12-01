@@ -425,6 +425,9 @@ that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back f
 `data-move.txt`, the same way, adds two tasks, moves the first down (`menu.move-down`), moves it to Decisions through
 the "Move to" submenu (`menu.move-to`, then `menu.decisions`), and moves Objectives below Tasks; `data.jsonl` reads
 as two adds, two `move_item` and one `move_heading`.
+`data-undo.txt` adds two tasks, removes the first, and presses Undo (`data.undo`) twice: the line under the lists
+(`data.undo.what`) names "removed" and then "added", the item comes back in its place, and `data.jsonl` reads as
+three changes and two undos, a `restore_item` and a `remove_item`, each with the version it `undoes`.
 `data-agent.txt`, with `fake-claude-data.cmd`, has the agent tick off a task the person added and note a decision
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).

@@ -139,6 +139,87 @@ class SessionDataTest {
         assertEquals(List.of(), DataFile.NONE.read());
     }
 
+    /** The lists as they read: each heading's id and name, each item's id, text, tick and who added it. */
+    private static List<String> shape(SessionData d) {
+        List<String> out = new ArrayList<>();
+        for (SessionData.Heading h : d.headings()) {
+            out.add(h.id() + " " + h.name());
+            for (SessionData.Item i : h.items()) {
+                out.add("  " + i.id() + " " + i.text() + (i.done() ? " [x]" : " [ ]") + " by " + i.by().label());
+            }
+        }
+        return out;
+    }
+
+    /** {@code d} with what Undo names undone, as the host makes it. */
+    private SessionData undo(SessionData d) {
+        SessionData.Step s = d.nextUndo().orElseThrow();
+        return ok(d, s.inverse().undoing(s.version()).madeBy(Author.PERSON, d.version(), 0));
+    }
+
+    @Test
+    void eachKindOfChangeIsUndoneLatestFirstBackToHowItWas() {
+        List<List<String>> before = new ArrayList<>();
+        List<String> said = new ArrayList<>();
+        SessionData d = SessionData.START;
+        Change[] steps = {
+                agent(Change.addItem("tasks", "Fix the build"), 0),
+                Change.addItem("tasks", "Write the tests"),
+                Change.editItem("i1", "Fix the release build"),
+                Change.tickItem("i1", true),
+                Change.moveItem("i1", "tasks", Change.END),
+                Change.moveItem("i2", "decisions", 0),
+                Change.addHeading("Risks", 1),
+                Change.renameHeading("tasks", "To do"),
+                Change.moveHeading("decisions", 0),
+                Change.removeItem("i2"),
+                Change.removeItem("i1"),
+                Change.removeHeading("open-questions"),
+        };
+        for (Change c : steps) {
+            before.add(shape(d));
+            d = ok(d, c);
+            said.add(d.nextUndo().orElseThrow().what());
+        }
+        assertEquals(List.of("added \"Fix the build\"", "added \"Write the tests\"", "edited \"Fix the release build\"",
+                "ticked \"Fix the release build\"", "moved \"Fix the release build\"", "moved \"Write the tests\"",
+                "added the heading Risks", "renamed Tasks to To do", "moved the heading Decisions",
+                "removed \"Write the tests\"", "removed \"Fix the release build\"",
+                "removed the heading Open questions"), said);
+        assertEquals(Author.AGENT, d.undoable().getFirst().by(), "whose it was, so the line can say");
+        for (int n = steps.length - 1; n >= 0; n--) {
+            d = undo(d);
+            assertEquals(before.get(n), shape(d), "undoing step " + (n + 1) + ", " + said.get(n));
+            if (n == 10) {
+                assertEquals(Author.AGENT, d.item("i1").orElseThrow().by(), "put back as the one who added it");
+            }
+        }
+        assertTrue(d.nextUndo().isEmpty(), "nothing left to undo");
+        assertEquals(shape(SessionData.START), shape(d));
+        assertEquals(2 * steps.length, d.version(), "an undo is a change like any other: the log only grows");
+        assertEquals(d, SessionData.fold(kept), "undos fold from the log like the rest, the stack with them");
+        for (Change c : kept) {
+            assertEquals(c, DataCodec.change(DataCodec.change(c)).orElseThrow(), "as a line of the log: " + c);
+        }
+    }
+
+    @Test
+    void onlyTheLatestChangeIsUndoneAndOnlySoFarBack() {
+        SessionData d = ok(SessionData.START, Change.addItem("tasks", "One"));
+        d = ok(d, Change.addItem("tasks", "Two"));
+        SessionData.Step first = d.undoable().getFirst();
+        assertTrue(refused(d, first.inverse().undoing(first.version())).startsWith("Only the latest change"),
+                "the window named a change that is not the latest any more");
+        assertTrue(refused(SessionData.START, Change.removeItem("i1").undoing(1)).startsWith("Only the latest"));
+        for (int n = 0; n < SessionData.UNDO_DEPTH; n++) {
+            d = ok(d, Change.tickItem("i1", n % 2 == 0));
+        }
+        assertEquals(SessionData.UNDO_DEPTH, d.undoable().size());
+        assertEquals(3, d.undoable().getFirst().version(), "the oldest fall off the bottom");
+        assertFalse(Change.Op.RESTORE_ITEM.asked() || Change.Op.RESTORE_HEADING.asked(),
+                "only an undo puts something back: the agent is not offered it");
+    }
+
     @Test
     void theDataGoesWholeInASnapshot() {
         SessionData d = ok(SessionData.START, agent(Change.addItem("tasks", "Fix the build"), 0));

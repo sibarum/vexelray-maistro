@@ -187,7 +187,7 @@ public final class SessionTools {
             Args c = new Args("change " + n, o, CHANGE_KEYS);
             String op = c.string("op");
             Optional<Change.Op> kind = Change.Op.named(op);
-            if (c.has("op") && kind.isEmpty()) {
+            if (c.has("op") && (kind.isEmpty() || !kind.get().asked())) {
                 c.problem("'op' is one of " + String.join(", ", OPS) + ", not " + op);
             }
             Change made = new Change(kind.orElse(Change.Op.ADD_ITEM), c.string("id", ""), c.string("heading", ""),
@@ -264,7 +264,9 @@ public final class SessionTools {
     private static List<String> ops() {
         List<String> out = new ArrayList<>();
         for (Change.Op o : Change.Op.values()) {
-            out.add(o.label());
+            if (o.asked()) {
+                out.add(o.label());
+            }
         }
         return out;
     }

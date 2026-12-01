@@ -138,6 +138,10 @@ final class Landmarks {
     static final String DATA_FORK_NOW = "data.fork.now";
     /** The field a new heading's name is typed into: Enter adds it. */
     static final String DATA_HEADING_FIELD = "data.heading.field";
+    /** Undo, under the lists: undoes the change it names. Hidden while there is nothing to undo. */
+    static final String DATA_UNDO = "data.undo";
+    /** What Undo would undo: "removed \"Fix the build\"", and whose it was when not yours. */
+    static final String DATA_UNDO_WHAT = "data.undo.what";
 
     /** The {@code h}th heading's section, from 1: {@code find @data.2} shows its name and items. */
     static String data(int h) {

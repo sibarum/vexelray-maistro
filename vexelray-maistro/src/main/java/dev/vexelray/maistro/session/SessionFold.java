@@ -364,7 +364,7 @@ public final class SessionFold {
             return st;
         }
         Change c = new Change(op.get(), e.id(), e.heading(), e.text(), e.done(), e.position(),
-                Author.named(e.by()), e.against(), e.at());
+                Author.named(e.by()), e.against(), e.at(), e.undoes());
         SessionData.Applied a = st.data().apply(c);
         if (!a.ok()) {
             LOG.warn("the host's data change did not apply here: {}", a.refused());

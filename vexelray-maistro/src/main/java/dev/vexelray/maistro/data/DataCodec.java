@@ -28,11 +28,14 @@ public final class DataCodec {
         if (!c.text().isEmpty()) {
             b.put("text", c.text());
         }
-        if (c.op() == Change.Op.TICK_ITEM) {
+        if (c.op() == Change.Op.TICK_ITEM || c.op() == Change.Op.RESTORE_ITEM) {
             b.put("done", c.done());
         }
         if (c.position() != Change.END) {
             b.put("position", c.position());
+        }
+        if (c.undoes() != 0) {
+            b.put("undoes", c.undoes());
         }
         return b.put("by", c.by().label()).put("against", c.against()).put("at", c.at()).build();
     }
@@ -42,7 +45,7 @@ public final class DataCodec {
         return Change.Op.named(v.get("op").asString()).map(op -> new Change(op, v.get("id").asString(),
                 v.get("heading").asString(), v.get("text").asString(), v.get("done").asBool(false),
                 (int) v.get("position").asLong(Change.END), Author.named(v.get("by").asString()),
-                v.get("against").asLong(0), v.get("at").asLong(0)));
+                v.get("against").asLong(0), v.get("at").asLong(0), v.get("undoes").asLong(0)));
     }
 
     /** {@code d} whole: each heading with its items, who changed each last, and the version. */
@@ -68,8 +71,18 @@ public final class DataCodec {
                     .put("changedBy", h.changedBy().label())
                     .build());
         }
+        List<JsonValue> undo = new ArrayList<>();
+        for (SessionData.Step s : d.undoable()) {
+            undo.add(JsonValue.Obj.builder()
+                    .put("version", s.version())
+                    .put("what", s.what())
+                    .put("by", s.by().label())
+                    .put("inverse", change(s.inverse()))
+                    .put("itemBy", s.itemBy().label())
+                    .build());
+        }
         return JsonValue.Obj.builder().put("version", d.version()).put("headings", new JsonValue.Arr(headings))
-                .build();
+                .put("undo", new JsonValue.Arr(undo)).build();
     }
 
     /** The data {@code v} says; {@link SessionData#START} when it says none (a snapshot from before there was any). */
@@ -88,6 +101,12 @@ public final class DataCodec {
             headings.add(new SessionData.Heading(h.get("id").asString(), h.get("name").asString(), items,
                     h.get("changed").asLong(0), Author.named(h.get("changedBy").asString())));
         }
-        return new SessionData(headings, v.get("version").asLong(0));
+        List<SessionData.Step> undo = new ArrayList<>();
+        for (JsonValue s : v.get("undo").items()) {
+            change(s.get("inverse")).ifPresent(inverse -> undo.add(new SessionData.Step(s.get("version").asLong(0),
+                    s.get("what").asString(), Author.named(s.get("by").asString()), inverse,
+                    Author.named(s.get("itemBy").asString()))));
+        }
+        return new SessionData(headings, v.get("version").asLong(0), undo);
     }
 }

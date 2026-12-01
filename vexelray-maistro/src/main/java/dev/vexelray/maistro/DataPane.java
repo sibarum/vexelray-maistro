@@ -53,6 +53,13 @@ final class DataPane {
     private volatile Predicate<Change> send = c -> false;
     private volatile java.util.function.Consumer<Boolean> switchTo = on -> { };
     private volatile Runnable updateNow = () -> { };
+    private volatile java.util.function.LongConsumer undo = version -> { };
+    /** Undo and what it would undo, under the lists; hidden while there is nothing to undo. */
+    private final Node undoRow;
+    private final Node undoWhat;
+    /** The version of the change Undo names: what a press asks the host to undo. */
+    private volatile long undoVersion;
+    private volatile String undoSaid = "";
     private SessionData shown;
     /** How many headings, and how many items under each, the landmarks were last set for: the rest are cleared. */
     private final List<Integer> marked = new ArrayList<>();
@@ -84,11 +91,19 @@ final class DataPane {
         Button now = new Button(gui, "Update now").kind(Button.Kind.GHOST);
         Presses.on(gui, now, () -> updateNow.run());
         gui.landmark(Landmarks.DATA_FORK_NOW, now.node());
+        Button undoButton = new Button(gui, "Undo").kind(Button.Kind.GHOST);
+        Presses.on(gui, undoButton, () -> undo.accept(undoVersion));
+        gui.landmark(Landmarks.DATA_UNDO, undoButton.node());
+        undoWhat = gui.text("").font(Type.UI).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM))
+                .wordWrap(true).width(Length.grow(1f));
+        gui.landmark(Landmarks.DATA_UNDO_WHAT, undoWhat);
+        undoRow = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
+                .children(undoButton.node(), undoWhat).visible(false);
         Node keeping = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
                 .children(keep.node(), keepWords, now.node());
         root = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH)
                 .padding(Type.TIGHT, Type.GUTTER)
-                .children(keeping, chip, list, faint("Add a heading:"), headingField.node());
+                .children(keeping, chip, list, undoRow, faint("Add a heading:"), headingField.node());
         gui.landmark(Landmarks.CONTEXT_DATA, root);
     }
 
@@ -105,6 +120,11 @@ final class DataPane {
     void onFork(java.util.function.Consumer<Boolean> switchTo, Runnable updateNow) {
         this.switchTo = switchTo;
         this.updateNow = updateNow;
+    }
+
+    /** What Undo does: asks the host to undo the change made at the version it is given. */
+    void onUndo(java.util.function.LongConsumer undo) {
+        this.undo = undo;
     }
 
     /** Do what a row's menu line asked, if its heading or item is still there. */
@@ -182,6 +202,24 @@ final class DataPane {
         List<SessionData.Heading> hs = data.headings();
         sections.reconcile(hs, (h, node) -> headings.get(h.id()).show(h, hs));
         mark(data);
+        showUndo(data);
+    }
+
+    /** Name what Undo would undo, and whose it was when not the person's; hide it when there is nothing. */
+    private void showUndo(SessionData data) {
+        data.nextUndo().ifPresentOrElse(s -> {
+            undoVersion = s.version();
+            undoWhat.text(undoSaid = s.what() + (s.by() == Author.PERSON ? "" : " (" + s.by().says() + ")"));
+            undoRow.visible(true);
+        }, () -> {
+            undoSaid = "";
+            undoRow.visible(false);
+        });
+    }
+
+    /** What the Undo line names; empty while it is hidden, there being nothing to undo. */
+    String undoSays() {
+        return undoSaid;
     }
 
     /**

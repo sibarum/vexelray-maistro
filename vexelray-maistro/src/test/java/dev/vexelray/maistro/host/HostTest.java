@@ -426,4 +426,31 @@ class HostTest {
         assertEquals(1, DataFile.in(folder).read().size(), "only what was applied is kept");
         assertEquals(host.data(), SessionData.fold(DataFile.in(folder).read()));
     }
+
+    @Test
+    void anUndoIsKeptInTheLogAsTheUndoOfItsVersionAndOneNamedLateIsRefused() throws Exception {
+        Path folder = java.nio.file.Files.createDirectories(home.resolve("session"));
+        host.keepDataIn(DataFile.in(folder));
+        host.changeData(Change.addItem("tasks", "Fix the build").madeBy(Author.AGENT, 0, 0)).get(5, TimeUnit.SECONDS);
+        host.changeData(Change.removeItem("i1")).get(5, TimeUnit.SECONDS);
+        assertEquals("removed \"Fix the build\"", host.data().nextUndo().orElseThrow().what());
+
+        SessionData.Applied late = host.undoData(1).get(5, TimeUnit.SECONDS);
+        assertFalse(late.ok(), "version 1 is not the latest any more");
+        assertEquals(1, of(Up.Status.class).size(), "the person reads why on the status line");
+
+        SessionData.Applied a = host.undoData(2).get(5, TimeUnit.SECONDS);
+        assertTrue(a.ok(), a.refused());
+        Up.DataChanged said = of(Up.DataChanged.class).getLast();
+        assertEquals("restore_item", said.op());
+        assertEquals(2, said.undoes());
+        assertEquals("agent", host.data().item("i1").orElseThrow().by().label(), "put back as the agent's");
+        assertTrue(host.undoData(1).get(5, TimeUnit.SECONDS).ok(), "and then the change before it");
+        assertTrue(host.data().nextUndo().isEmpty());
+        assertTrue(host.data().item("i1").isEmpty());
+
+        List<Change> log = DataFile.in(folder).read();
+        assertEquals(4, log.size(), "two changes and their two undos");
+        assertEquals(host.data(), SessionData.fold(log));
+    }
 }

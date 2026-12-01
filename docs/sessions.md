@@ -172,6 +172,26 @@ The current lists are the log folded, so every change can be seen and undone.
 since that version is dropped and reported, not applied over the other. In practice that is the fork losing to the
 person: the fork never undoes what the person just did. It is the same rule `expect_sha256` holds a file write to.
 
+### Undo
+
+An undo is a change like any other, made by the person and appended to the log, which only grows. It is the change
+that reverses an earlier one, worked out as that one is applied, from the lists just before it: an add is undone by a
+remove, an edit, tick, rename or move by one back to what was there, and a removal by `restore_item` or
+`restore_heading`, which put it back with its own id, in its place, ticked as it was, and (for an item) as the one
+who added it. Only an undo makes a restore, so the agent's `change_data` does not offer them. The line names the
+version it undoes (`"undoes": 7`).
+
+What can be undone is a stack, `SessionData.undoable`: each change applied goes on top with its reverse, an undo takes
+the top off, and an undo of anything but the top is refused. So Undo walks back one change at a time, whoever made
+it: the person's, the agent's, or a bad one of the fork's. Since everything above the top has been undone already,
+what an undo puts back is exactly as it was. The stack is folded from the log like the rest, so the window and the
+host agree on it without asking, and it is kept fifty deep (`UNDO_DEPTH`); the snapshot carries it. Undoing an undo
+(a redo) is not offered.
+
+In the window, an Undo line under the lists names what it would undo ("removed "Fix the build"", with "(the agent)"
+when it was not yours) and is hidden while there is nothing. A press sends `Down.UndoData` with the version the line
+named; if anything was changed since, the host undoes nothing and the status line says what Undo names now.
+
 ### The fork that keeps it current
 
 Once the conversation rests after a turn of the main strand (*When it runs*, below), the host runs a throwaway copy
@@ -426,7 +446,7 @@ require:
    it was made against, and when), `SessionData` (the fold, the same code in the host and the window), `DataFile`
    (`data.jsonl` in the session folder, one change a line, only appended to) and `DataCodec`. The fold of an empty log
    is the five headings offered at first, so a session that changes none writes nothing. An id is the version that
-   made it (`i7`, `h12`). A heading is removed only once it is empty, by anyone, until there is an undo. A change of
+   made it (`i7`, `h12`). A heading is removed only once it is empty, by anyone. A change of
    anyone but the person is refused when what it touches was changed since its version by someone else; the person's
    never is. `SessionState` carries the data, folded from `Up.DataChanged`; the window asks with `Down.ChangeData`;
    the snapshot carries it whole, and a resume keeps it, since it is not in `conversation.json` but in its own log.
@@ -438,7 +458,8 @@ require:
    (pressed, a field), "agent" when the agent added it, and remove; then a field for a new heading. Headings and
    items are kept in step by key (`Keyed`), so a field being typed in survives a change elsewhere. Who made a change
    is `Asset.By` for now. An item moves from its row's ⋯ menu (up, down, or to the end of another heading's list),
-   and a heading from its own (up or down), greyed where it would not move; undo is not in the window yet.
+   and a heading from its own (up or down), greyed where it would not move. Undo walks the changes back one at a
+   time from a line under the lists (*Undo*, above). *Undo built 2026-12-01.*
    *6b built 2026-11-29: the main agent's side.* `maistro-session` gains `data` (the lists, each heading and item
    with its id, and the version) and `change_data` (up to 50 changes, made in order as the agent's against the version
    it read; each answered applied with its id, or refused saying why, then the data after; an error only when none
