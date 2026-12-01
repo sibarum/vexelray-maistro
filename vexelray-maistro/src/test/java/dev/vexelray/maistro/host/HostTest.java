@@ -416,11 +416,11 @@ class HostTest {
         assertEquals("i1", of(Up.DataChanged.class).getFirst().id());
         assertEquals("person", of(Up.DataChanged.class).getFirst().by());
 
-        SessionData.Applied agent = host.changeData(Change.removeHeading("tasks").madeBy(Author.AGENT, 1, 0))
+        SessionData.Applied agent = host.changeData(Change.renameHeading("tasks", "Decisions").madeBy(Author.AGENT, 1, 0))
                 .get(5, TimeUnit.SECONDS);
         assertFalse(agent.ok());
         assertTrue(of(Up.Status.class).isEmpty(), "the agent reads its refusal in its tool's answer");
-        host.changeData(Change.removeHeading("tasks")).get(5, TimeUnit.SECONDS);
+        host.changeData(Change.renameHeading("tasks", "Decisions")).get(5, TimeUnit.SECONDS);
         assertEquals(1, of(Up.Status.class).size(), "the person reads it on the status line");
 
         assertEquals(1, DataFile.in(folder).read().size(), "only what was applied is kept");

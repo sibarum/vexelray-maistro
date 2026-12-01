@@ -80,7 +80,7 @@ class SessionDataTest {
     }
 
     @Test
-    void headingsAreAddedRenamedMovedAndTakenOutOnlyEmpty() {
+    void headingsAreAddedRenamedMovedAndTakenOutWithTheirItems() {
         SessionData d = ok(SessionData.START, Change.addHeading("Risks", 0));
         String risks = d.headings().getFirst().id();
         assertEquals("Risks", d.headings().getFirst().name());
@@ -89,9 +89,9 @@ class SessionDataTest {
         d = ok(d, Change.moveHeading(risks, Change.END));
         assertEquals("Known risks", d.headings().getLast().name());
         d = ok(d, Change.addItem(risks, "The disk fills"));
-        assertTrue(refused(d, Change.removeHeading(risks)).contains("take them out first"));
-        d = ok(d, Change.removeItem(d.heading(risks).orElseThrow().items().getFirst().id()));
+        String disk = d.heading(risks).orElseThrow().items().getFirst().id();
         d = ok(d, Change.removeHeading(risks));
+        assertTrue(d.item(disk).isEmpty(), "its items go with it");
         d = ok(d, Change.removeHeading("open-questions"));
         assertEquals(4, d.headings().size(), "one of the five offered at first, taken out like any other");
         assertEquals(d, SessionData.fold(kept));
@@ -154,7 +154,10 @@ class SessionDataTest {
     /** {@code d} with what Undo names undone, as the host makes it. */
     private SessionData undo(SessionData d) {
         SessionData.Step s = d.nextUndo().orElseThrow();
-        return ok(d, s.inverse().undoing(s.version()).madeBy(Author.PERSON, d.version(), 0));
+        for (Change c : s.inverses()) {
+            d = ok(d, c.undoing(s.version()).madeBy(Author.PERSON, d.version(), 0));
+        }
+        return d;
     }
 
     @Test
@@ -204,11 +207,38 @@ class SessionDataTest {
     }
 
     @Test
+    void aHeadingRemovedWithItsItemsComesBackWithThemInOrderAsTheirs() {
+        SessionData d = ok(SessionData.START, agent(Change.addItem("tasks", "Fix the build"), 0));
+        d = ok(d, Change.addItem("tasks", "Write the tests"));
+        d = ok(d, agent(Change.addItem("tasks", "Ship it"), 2));
+        d = ok(d, Change.tickItem("i2", true));
+        List<String> before = shape(d);
+
+        String why = refused(d, agent(Change.removeHeading("tasks"), 3));
+        assertTrue(why.startsWith("The person changed item i2 under Tasks at version 4"), why);
+        d = ok(d, Change.removeHeading("tasks"));
+        assertTrue(d.item("i1").isEmpty() && d.item("i2").isEmpty() && d.item("i3").isEmpty());
+        SessionData.Step s = d.nextUndo().orElseThrow();
+        assertEquals("removed the heading Tasks and its 3 items", s.what());
+        assertEquals(4, s.inverses().size(), "the heading, then each item");
+
+        SessionData mid = d.apply(s.inverses().getFirst().undoing(s.version())).data(); // a branch: not kept
+        assertEquals(s, mid.undoing(), "the rest of the undo is still to come");
+        assertEquals(mid, DataCodec.data(DataCodec.data(mid)), "and a snapshot taken now carries it");
+        assertTrue(refused(mid.apply(Change.addItem("decisions", "x")).data(), s.inverses().get(1).undoing(s.version()))
+                .startsWith("Only the latest"), "once anything else is changed, the undo is over");
+
+        d = undo(d);
+        assertEquals(before, shape(d), "every item back in its place, ticked as it was, as the one who added it");
+        assertEquals(d, SessionData.fold(kept));
+    }
+
+    @Test
     void onlyTheLatestChangeIsUndoneAndOnlySoFarBack() {
         SessionData d = ok(SessionData.START, Change.addItem("tasks", "One"));
         d = ok(d, Change.addItem("tasks", "Two"));
         SessionData.Step first = d.undoable().getFirst();
-        assertTrue(refused(d, first.inverse().undoing(first.version())).startsWith("Only the latest change"),
+        assertTrue(refused(d, first.inverses().getFirst().undoing(first.version())).startsWith("Only the latest change"),
                 "the window named a change that is not the latest any more");
         assertTrue(refused(SessionData.START, Change.removeItem("i1").undoing(1)).startsWith("Only the latest"));
         for (int n = 0; n < SessionData.UNDO_DEPTH; n++) {

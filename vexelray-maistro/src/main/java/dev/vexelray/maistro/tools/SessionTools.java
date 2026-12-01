@@ -109,7 +109,7 @@ public final class SessionTools {
                 tool("change_data", """
                         Changes this session's data: one or more changes, made in order, against the version data \
                         gave you. Add an item under a heading, edit its text, tick it done (or not), move it, or take \
-                        it out; add, rename, move or remove a heading (only once it is empty). A change to something \
+                        it out; add, rename, move or remove a heading (its items go with it). A change to something \
                         the human changed after that version is refused, so you never undo what they just did: read \
                         the data again and decide afresh. Record what was decided or asked for and what was done, \
                         and change nothing the conversation does not support.""",

@@ -172,15 +172,15 @@ class SessionToolsTest {
     void changesAreTheAgentsMadeInOrderAgainstTheVersionGiven() {
         JsonValue r = call("change_data", "{\"against\":0,\"changes\":[{\"op\":\"add_item\",\"heading\":\"tasks\","
                 + "\"text\":\"Fix the build\"},{\"op\":\"tick_item\",\"id\":\"i1\",\"done\":true},"
-                + "{\"op\":\"remove_heading\",\"id\":\"tasks\"}]}");
+                + "{\"op\":\"add_heading\",\"text\":\"Decisions\"}]}");
         assertFalse(r.get("isError").asBool(false), r.toJson());
         assertEquals(3, desk.changed.size());
         assertTrue(desk.changed.stream().allMatch(c -> c.by() == Author.AGENT && c.against() == 0));
         List<JsonValue> results = r.get("structuredContent").get("results").items();
         assertEquals("i1", results.get(0).get("id").asString());
         assertTrue(results.get(1).get("applied").asBool(false));
-        assertFalse(results.get(2).get("applied").asBool(true), "a heading with an item is not removed");
-        assertTrue(text(r).startsWith("Made 2 of 3 changes; the data is at version 2. Refused: change 3: Tasks"),
+        assertFalse(results.get(2).get("applied").asBool(true), "a heading named as one there already is not added");
+        assertTrue(text(r).startsWith("Made 2 of 3 changes; the data is at version 2. Refused: change 3: There is already a heading called Decisions"),
                 text(r));
         assertTrue(desk.data.item("i1").orElseThrow().done());
     }

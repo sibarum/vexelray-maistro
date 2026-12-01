@@ -527,7 +527,15 @@ public final class Host implements AutoCloseable {
                 next = data.nextUndo();
                 if (next.isPresent() && next.get().version() == version) {
                     LOG.info("undoing data version {}: {}", version, next.get().what());
-                    return make(next.get().inverse().undoing(version));
+                    // Each of an undo's changes is kept and said in turn, under the lock, so nothing comes between.
+                    SessionData.Applied a = null;
+                    for (Change c : next.get().inverses()) {
+                        a = make(c.undoing(version));
+                        if (!a.ok()) {
+                            break;
+                        }
+                    }
+                    return a;
                 }
             }
             String why = next.isEmpty() ? "There is nothing in the lists to undo."

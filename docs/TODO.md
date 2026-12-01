@@ -12,8 +12,6 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 - [ ] What a compaction's summary keeps is set only at launch (`-Dmaistro.compact.keep`); the window shows and
       changes when it compacts, per conversation, not what it keeps.
-- [ ] Session data: let a heading that has items be removed, now that a removal can be undone. Its undo then puts
-      the items back with it (a `restore_heading` carrying them, or one `restore_item` each in a single undo).
 - [ ] With agent-tools.md slice 2 (the journal): `Assets.writable()`, the working folder and the session's folder
       assets, as the only places the mutating tools write ([sessions.md](sessions.md), slice 5).
 - [ ] See a real Claude Code call `add_asset` and offer "Allow working in <dir>": the check plays both through

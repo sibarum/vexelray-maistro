@@ -343,8 +343,8 @@ class ConnectionTest {
         assertEquals("Risks", model.doc().session().data().headings().getLast().name());
         assertEquals(hosts.current().state().data(), model.doc().session().data(), "the host has it too");
 
-        assertTrue(client.changeData(Change.removeHeading("tasks")));
-        await(d -> d.status().startsWith("Tasks still has 1 item"), "refused, saying why");
+        assertTrue(client.changeData(Change.renameHeading("tasks", "Risks")));
+        await(d -> d.status().startsWith("There is already a heading called Risks"), "refused, saying why");
         assertEquals(3, model.doc().session().data().version());
 
         // Kept in its own log with nothing said, and read back by a new host.

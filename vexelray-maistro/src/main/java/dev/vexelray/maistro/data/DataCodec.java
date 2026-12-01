@@ -4,8 +4,11 @@ import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.JsonValue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Session data as JSON and back, field by field (nothing reflects): a {@link Change} as a line of {@code data.jsonl},
@@ -73,16 +76,45 @@ public final class DataCodec {
         }
         List<JsonValue> undo = new ArrayList<>();
         for (SessionData.Step s : d.undoable()) {
-            undo.add(JsonValue.Obj.builder()
-                    .put("version", s.version())
-                    .put("what", s.what())
-                    .put("by", s.by().label())
-                    .put("inverse", change(s.inverse()))
-                    .put("itemBy", s.itemBy().label())
-                    .build());
+            undo.add(step(s));
         }
-        return JsonValue.Obj.builder().put("version", d.version()).put("headings", new JsonValue.Arr(headings))
-                .put("undo", new JsonValue.Arr(undo)).build();
+        JsonValue.Obj.Builder b = JsonValue.Obj.builder().put("version", d.version())
+                .put("headings", new JsonValue.Arr(headings)).put("undo", new JsonValue.Arr(undo));
+        if (d.undoing() != null) {
+            b.put("undoing", step(d.undoing()));
+        }
+        return b.build();
+    }
+
+    private static JsonValue step(SessionData.Step s) {
+        List<JsonValue> inverses = new ArrayList<>();
+        for (Change c : s.inverses()) {
+            inverses.add(change(c));
+        }
+        List<JsonValue> addedBy = new ArrayList<>();
+        for (Map.Entry<String, Author> e : new TreeMap<>(s.addedBy()).entrySet()) {
+            addedBy.add(JsonValue.Obj.builder().put("id", e.getKey()).put("by", e.getValue().label()).build());
+        }
+        return JsonValue.Obj.builder()
+                .put("version", s.version())
+                .put("what", s.what())
+                .put("by", s.by().label())
+                .put("inverses", new JsonValue.Arr(inverses))
+                .put("addedBy", new JsonValue.Arr(addedBy))
+                .build();
+    }
+
+    private static SessionData.Step step(JsonValue s) {
+        List<Change> inverses = new ArrayList<>();
+        for (JsonValue c : s.get("inverses").items()) {
+            change(c).ifPresent(inverses::add);
+        }
+        Map<String, Author> addedBy = new HashMap<>();
+        for (JsonValue a : s.get("addedBy").items()) {
+            addedBy.put(a.get("id").asString(), Author.named(a.get("by").asString()));
+        }
+        return new SessionData.Step(s.get("version").asLong(0), s.get("what").asString(),
+                Author.named(s.get("by").asString()), inverses, addedBy);
     }
 
     /** The data {@code v} says; {@link SessionData#START} when it says none (a snapshot from before there was any). */
@@ -103,10 +135,9 @@ public final class DataCodec {
         }
         List<SessionData.Step> undo = new ArrayList<>();
         for (JsonValue s : v.get("undo").items()) {
-            change(s.get("inverse")).ifPresent(inverse -> undo.add(new SessionData.Step(s.get("version").asLong(0),
-                    s.get("what").asString(), Author.named(s.get("by").asString()), inverse,
-                    Author.named(s.get("itemBy").asString()))));
+            undo.add(step(s));
         }
-        return new SessionData(headings, v.get("version").asLong(0), undo);
+        SessionData.Step undoing = v.get("undoing").isObject() ? step(v.get("undoing")) : null;
+        return new SessionData(headings, v.get("version").asLong(0), undo, undoing);
     }
 }

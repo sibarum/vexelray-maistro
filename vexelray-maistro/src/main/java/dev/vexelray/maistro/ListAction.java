@@ -35,7 +35,7 @@ record ListAction(Op op, String heading, String item, String to) {
                 pane.rename(a.heading());
             }
         },
-        /** Take the heading out; offered only while it has no items. */
+        /** Take the heading out, with its items. */
         REMOVE_HEADING {
             @Override
             void on(DataPane pane, ListAction a) {

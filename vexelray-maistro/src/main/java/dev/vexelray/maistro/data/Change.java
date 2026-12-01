@@ -2,6 +2,8 @@ package dev.vexelray.maistro.data;
 
 import dev.vexelray.maistro.author.Author;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -173,8 +175,19 @@ public record Change(Op op, String id, String heading, String text, boolean done
             }
 
             @Override
+            List<Change> inverses(SessionData before, Change kept) {
+                List<Change> out = new ArrayList<>(List.of(inverse(before, kept)));
+                List<SessionData.Item> items = before.heading(kept.id()).map(SessionData.Heading::items).orElse(List.of());
+                for (int n = 0; n < items.size(); n++) {
+                    SessionData.Item i = items.get(n);
+                    out.add(restoreItem(i.id(), kept.id(), i.text(), i.done(), n));
+                }
+                return out;
+            }
+
+            @Override
             String said(SessionData before, Change kept) {
-                return "removed the heading " + headingName(before, kept.id());
+                return "removed the heading " + headingName(before, kept.id()) + withItems(before, kept.id());
             }
         },
         MOVE_HEADING("move_heading") {
@@ -271,6 +284,14 @@ public record Change(Op op, String id, String heading, String text, boolean done
         /** The change that puts {@code before} back, once {@code kept} has been applied to it. */
         abstract Change inverse(SessionData before, Change kept);
 
+        /**
+         * Every change that puts {@code before} back, in order: {@link #inverse}, and for a heading removed with its
+         * items, each item after it.
+         */
+        List<Change> inverses(SessionData before, Change kept) {
+            return List.of(inverse(before, kept));
+        }
+
         /** What {@code kept}, applied to {@code before}, did, as the Undo line names it: "removed "Fix the build"". */
         abstract String said(SessionData before, Change kept);
 
@@ -290,6 +311,11 @@ public record Change(Op op, String id, String heading, String text, boolean done
 
         private static String headingName(SessionData d, String id) {
             return d.heading(id).map(SessionData.Heading::name).orElse(id);
+        }
+
+        private static String withItems(SessionData d, String heading) {
+            int n = d.heading(heading).map(h -> h.items().size()).orElse(0);
+            return n == 0 ? "" : n == 1 ? " and its item" : " and its " + n + " items";
         }
 
         private static String quoted(String text) {

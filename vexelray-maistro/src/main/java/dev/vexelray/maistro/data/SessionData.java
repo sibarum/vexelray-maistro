@@ -3,8 +3,10 @@ package dev.vexelray.maistro.data;
 import dev.vexelray.maistro.author.Author;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -21,16 +23,20 @@ import java.util.Optional;
  *
  * <h2>Undo</h2>
  *
- * <p>Each change applied is kept, with the change that undoes it, on a stack of at most {@link #UNDO_DEPTH}
- * ({@link #undoable}). An undo is that change, made by the person, naming the version it undoes; it applies only to the
- * top of the stack, and takes it off. Since everything after the top has been undone, what an undo puts back is just as
- * it was. The stack is folded from the log like the rest, so the window knows what Undo would do without asking.
+ * <p>Each change applied is kept, with the changes that undo it, on a stack of at most {@link #UNDO_DEPTH}
+ * ({@link #undoable}). An undo is those changes, made by the person, each naming the version it undoes: the first
+ * applies only to the top of the stack, and takes it off ({@link #undoing} then); the rest of the same undo follow it
+ * (a heading removed with its items is put back, then each item). Since everything after the top has been undone,
+ * what an undo puts back is just as it was. The stack is folded from the log like the rest, so the window knows what
+ * Undo would do without asking.
  *
  * @param headings the lists, in order
  * @param version  how many changes have been applied
  * @param undoable the changes that can be undone, the latest last
+ * @param undoing  the one being undone, while the changes after an undo's first are still to come; null after any
+ *                 other change
  */
-public record SessionData(List<Heading> headings, long version, List<Step> undoable) {
+public record SessionData(List<Heading> headings, long version, List<Step> undoable, Step undoing) {
 
     /** How many changes back Undo goes. */
     public static final int UNDO_DEPTH = 50;
@@ -59,19 +65,25 @@ public record SessionData(List<Heading> headings, long version, List<Step> undoa
 
     /** Data with nothing to undo. */
     public SessionData(List<Heading> headings, long version) {
-        this(headings, version, List.of());
+        this(headings, version, List.of(), null);
     }
 
     /**
      * A change that can be undone.
      *
-     * @param version the version it made
-     * @param what    what it did, as the Undo line names it
-     * @param by      who made it
-     * @param inverse the change that undoes it, as asked for
-     * @param itemBy  for an item it removed, who added that item, so it is put back as theirs; otherwise {@code by}
+     * @param version  the version it made
+     * @param what     what it did, as the Undo line names it
+     * @param by       who made it
+     * @param inverses the changes that undo it, as asked for, in order: one, or for a heading removed with its items,
+     *                 the heading and then each item
+     * @param addedBy  for each item it removed, by id, who added it, so it is put back as theirs
      */
-    public record Step(long version, String what, Author by, Change inverse, Author itemBy) {
+    public record Step(long version, String what, Author by, List<Change> inverses, Map<String, Author> addedBy) {
+
+        public Step {
+            inverses = List.copyOf(inverses);
+            addedBy = Map.copyOf(addedBy);
+        }
     }
 
     /** What Undo would undo now: the latest change not yet undone, if any is within {@link #UNDO_DEPTH}. */
@@ -229,28 +241,42 @@ public record SessionData(List<Heading> headings, long version, List<Step> undoa
 
     /** Apply {@code c}: the data after it and the change as kept, or why it was refused. */
     public Applied apply(Change c) {
-        if (c.undoes() != 0 && nextUndo().map(Step::version).orElse(0L) != c.undoes()) {
+        boolean first = c.undoes() != 0 && nextUndo().map(Step::version).orElse(0L) == c.undoes();
+        boolean more = c.undoes() != 0 && undoing != null && undoing.version() == c.undoes();
+        if (c.undoes() != 0 && !first && !more) {
             return refuse("Only the latest change not yet undone can be undone, and version " + c.undoes()
                     + " is not that.");
         }
-        Applied a = c.op().apply(this, c, version + 1);
+        // An undo's changes are applied knowing what they undo, so an item comes back as the one who added it.
+        SessionData base = first ? new SessionData(headings, version, undoable, undoable.getLast()) : this;
+        Applied a = c.op().apply(base, c, version + 1);
         if (!a.ok()) {
             return a;
         }
         List<Step> steps = new ArrayList<>(undoable);
-        if (c.undoes() != 0) {
-            steps.removeLast();
+        Step now = null;
+        if (first) {
+            now = steps.removeLast();
+        } else if (more) {
+            now = undoing;
         } else {
             Change kept = a.change();
-            Author itemBy = c.op() == Change.Op.REMOVE_ITEM
-                    ? item(kept.id()).map(Item::by).orElse(kept.by()) : kept.by();
-            steps.add(new Step(version + 1, c.op().said(this, kept), kept.by(), c.op().inverse(this, kept), itemBy));
+            Map<String, Author> addedBy = new HashMap<>();
+            for (Heading h : headings) {
+                for (Item i : h.items()) {
+                    if (a.data().item(i.id()).isEmpty()) {
+                        addedBy.put(i.id(), i.by());
+                    }
+                }
+            }
+            steps.add(new Step(version + 1, c.op().said(this, kept), kept.by(), c.op().inverses(this, kept),
+                    addedBy));
             if (steps.size() > UNDO_DEPTH) {
                 steps.removeFirst();
             }
         }
         SessionData after = a.data();
-        return new Applied(new SessionData(after.headings(), after.version(), steps), a.change(), "");
+        return new Applied(new SessionData(after.headings(), after.version(), steps, now), a.change(), "");
     }
 
     Applied addItem(Change c, long next) {
@@ -355,7 +381,7 @@ public record SessionData(List<Heading> headings, long version, List<Step> undoa
             return refuse("There is already something called " + c.id() + ".");
         }
         // Put back as the one who added it, when this undoes its removal.
-        Author added = c.undoes() != 0 ? nextUndo().map(Step::itemBy).orElse(c.by()) : c.by();
+        Author added = c.undoes() != 0 && undoing != null ? undoing.addedBy().getOrDefault(c.id(), c.by()) : c.by();
         Item back = new Item(c.id(), text, c.done(), added, next, c.by());
         List<Item> items = new ArrayList<>(under.get().items());
         items.add(at(c.position(), items.size()), back);
@@ -415,11 +441,13 @@ public record SessionData(List<Heading> headings, long version, List<Step> undoa
             return refuse(noHeading(c.id()));
         }
         Heading h = found.get();
-        if (!h.items().isEmpty()) {
-            return refuse(h.name() + " still has " + h.items().size() + (h.items().size() == 1 ? " item" : " items")
-                    + ": take them out first.");
-        }
         String stale = stale(c, "heading " + h.name(), h.changed(), h.changedBy());
+        // Its items go with it, so the agent may not take one someone else changed since, any more than on its own.
+        for (Item i : h.items()) {
+            if (stale.isEmpty()) {
+                stale = stale(c, "item " + i.id() + " under " + h.name(), i.changed(), i.changedBy());
+            }
+        }
         if (!stale.isEmpty()) {
             return refuse(stale);
         }
@@ -507,7 +535,7 @@ public record SessionData(List<Heading> headings, long version, List<Step> undoa
     }
 
     private Applied made(List<Heading> next, Change kept) {
-        return new Applied(new SessionData(next, version + 1, undoable), kept, "");
+        return new Applied(new SessionData(next, version + 1, undoable, undoing), kept, "");
     }
 
     private Applied refuse(String why) {

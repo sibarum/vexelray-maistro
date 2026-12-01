@@ -363,8 +363,8 @@ final class DataPane {
                     .item(Icon.ARROW_DOWN, "Move down", at < all.size() - 1, lists,
                             new ListAction(ListAction.Op.HEADING_DOWN, id, ""))
                     .separator()
-                    .item(Icon.CLOSE, h.items().isEmpty() ? "Remove" : "Remove (take its items out first)",
-                            h.items().isEmpty(), lists, new ListAction(ListAction.Op.REMOVE_HEADING, id, ""))
+                    // With its items, if it has any: Undo puts them all back.
+                    .item(Icon.CLOSE, "Remove", lists, new ListAction(ListAction.Op.REMOVE_HEADING, id, ""))
                     .build());
             List<SessionData.Item> is = h.items();
             rows.reconcile(is, (i, node) -> items.get(i.id()).show(i, index(is, i.id(), SessionData.Item::id),

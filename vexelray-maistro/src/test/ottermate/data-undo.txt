@@ -30,3 +30,14 @@ click data.undo
 await data.undo.what Fix the build
 settle
 shot target/data-undone.png
+go data.2.more
+click data.2.more
+settle
+click menu.remove
+await data.2.name Requirements
+await data.undo.what the heading Tasks and its item
+settle
+shot target/data-undo-heading.png
+click data.undo
+await data.2.name Tasks
+await data.2.1.text Fix the build

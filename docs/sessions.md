@@ -181,6 +181,11 @@ remove, an edit, tick, rename or move by one back to what was there, and a remov
 who added it. Only an undo makes a restore, so the agent's `change_data` does not offer them. The line names the
 version it undoes (`"undoes": 7`).
 
+A heading is removed with its items (the agent's removal is refused if someone else changed one of them since the
+version it read). Its undo is several lines, each naming the same version: `restore_heading`, then a `restore_item`
+for each item, in order. The first takes the change off the stack and leaves it in `SessionData.undoing`, which
+lets the rest follow it until any other change is made; the host makes them one after another under its lock.
+
 What can be undone is a stack, `SessionData.undoable`: each change applied goes on top with its reverse, an undo takes
 the top off, and an undo of anything but the top is refused. So Undo walks back one change at a time, whoever made
 it: the person's, the agent's, or a bad one of the fork's. Since everything above the top has been undone already,
@@ -446,7 +451,7 @@ require:
    it was made against, and when), `SessionData` (the fold, the same code in the host and the window), `DataFile`
    (`data.jsonl` in the session folder, one change a line, only appended to) and `DataCodec`. The fold of an empty log
    is the five headings offered at first, so a session that changes none writes nothing. An id is the version that
-   made it (`i7`, `h12`). A heading is removed only once it is empty, by anyone. A change of
+   made it (`i7`, `h12`). A heading is removed with its items. A change of
    anyone but the person is refused when what it touches was changed since its version by someone else; the person's
    never is. `SessionState` carries the data, folded from `Up.DataChanged`; the window asks with `Down.ChangeData`;
    the snapshot carries it whole, and a resume keeps it, since it is not in `conversation.json` but in its own log.

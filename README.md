@@ -427,7 +427,9 @@ the "Move to" submenu (`menu.move-to`, then `menu.decisions`), and moves Objecti
 as two adds, two `move_item` and one `move_heading`.
 `data-undo.txt` adds two tasks, removes the first, and presses Undo (`data.undo`) twice: the line under the lists
 (`data.undo.what`) names "removed" and then "added", the item comes back in its place, and `data.jsonl` reads as
-three changes and two undos, a `restore_item` and a `remove_item`, each with the version it `undoes`.
+three changes and two undos, a `restore_item` and a `remove_item`, each with the version it `undoes`. Then it
+removes the Tasks heading with its item (the line names "the heading Tasks and its item") and undoes that: one
+`restore_heading` and one `restore_item`, both undoing the same version.
 `data-agent.txt`, with `fake-claude-data.cmd`, has the agent tick off a task the person added and note a decision
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
