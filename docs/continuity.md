@@ -256,8 +256,9 @@ main's pinned layer.
   set by how often an early roll is taken and how often a person comes back to find one still running.
 - **The machine's idle time on Linux**: Wayland gives an application idle notifications only through
   `ext-idle-notify`, which not every compositor offers; without it, only Maistro's own signals are left.
-- **Keeping the CLI's own compaction from running** during a rolled conversation, and whether it can be turned off
-  for one process.
+- **Keeping the CLI's own compaction from running** during a rolled conversation: answered for one process,
+  `DISABLE_AUTO_COMPACT=1` in its environment (`-Dmaistro.compact=off`, sessions.md *Compaction*), which leaves
+  `/compact`; what is left is when the roll turns it off and on.
 - **A topic, for tier 2**: cut by the map's nodes (a topic is the node a stretch of turns grew), by time gaps, or by
   the fork's judgement.
 - **Scope of recall across conversations**: every conversation the person has, or only those of one main or one

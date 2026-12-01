@@ -403,9 +403,11 @@ public final class Lane implements AgentListener {
 
     /**
      * Claude Code compacted the conversation: what the agent read of the lists is now at most a summary of it, so its
-     * next message is given them again, as after a {@code --resume}. A compaction in the middle of a turn leaves the
-     * rest of that turn without them; the agent can still read them with {@code data}. The transcript says so, as a
-     * note: a compaction is the agent forgetting, and nothing it does is hidden.
+     * next message is given them again, as after a {@code --resume}. An automatic compaction comes at the start of a
+     * turn, after the message that set it off was written (real-auto-compact.jsonl), so that turn goes without them;
+     * the agent can still read them with {@code data}, and its summary was told to leave them to Maistro
+     * ({@link dev.vexelray.maistro.agent.Compaction#KEEP}). The transcript says so, as a note: a compaction is the
+     * agent forgetting, and nothing it does is hidden.
      */
     @Override
     public void onCompacted(AgentEvent.Compacted e) {

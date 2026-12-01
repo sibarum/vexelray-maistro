@@ -235,6 +235,23 @@ The main agent has `maistro-session` too: `data` to read the lists, and the same
 tick off a task itself. It is told the data exists and how to read it, not given it every turn. When a strand is
 resumed, after a pause or a compaction, the data is given to it once, as the start of what it knows.
 
+### Compaction
+
+Claude Code compacts a strand's conversation when it fills: everything before becomes one summary. Maistro sets
+when, and what the summary keeps; Claude Code alone decides how short it is (`agent/Compaction`, seen in 2.1.330):
+
+- **When.** `-Dmaistro.compact=70%` compacts at that share of the window, `-Dmaistro.compact.window=200k` sets the
+  window the share is of, and `-Dmaistro.compact=off` leaves only a `/compact`. Unsaid, Claude Code's own threshold
+  holds, and so do the person's own `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
+  `DISABLE_AUTO_COMPACT`, which is what Maistro sets in each strand's environment. A fork ignores the share.
+- **What it keeps.** The system prompt ends with a `## Compact Instructions` section, which the summary follows (a
+  test line asked for in it ended every summary of `real-auto-compact.jsonl`). By default it keeps error messages,
+  paths, commands, numbers, the person's words, decisions with their reasons, and what failed, and leaves the lists to
+  Maistro. `-Dmaistro.compact.keep=<instructions>` replaces it, and `none` drops it.
+- **Where it falls.** An automatic compaction comes at the start of a turn, after the message that set it off and
+  before the reply. With one turn before it, it failed (`too_few_groups`), which is not shown yet. The transcript
+  notes each one with the tokens before and after, and the next message is given the lists.
+
 ### Briefs, reports and memory
 
 A task's brief in orchestration.md is its *Objectives* and *Requirements* by another name, and a report's

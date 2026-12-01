@@ -2,6 +2,7 @@ package dev.vexelray.maistro.host;
 
 import dev.vexelray.maistro.author.Author;
 import dev.vexelray.maistro.agent.AgentSession;
+import dev.vexelray.maistro.agent.Compaction;
 import dev.vexelray.maistro.agent.JsonValue;
 import dev.vexelray.maistro.agent.Suggestion;
 import dev.vexelray.maistro.archive.Conversation;
@@ -99,6 +100,8 @@ public final class Host implements AutoCloseable {
     static final String CLOSING = "The session is ending; nothing was changed.";
 
     private final Launch launch;
+    /** When Claude Code compacts each strand, and what its summary keeps: the same for every strand of this host. */
+    private final Compaction compaction = Compaction.fromProperties();
     private final Toolset toolset;
     private final Events events;
     private final Executor work;
@@ -178,9 +181,11 @@ public final class Host implements AutoCloseable {
      */
     AgentSession.Options agentOptions(Path exe) {
         Assets a = assets;
-        String prompt = CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS + (a.isEmpty() ? "" : "\n\n" + a.prompt());
+        String prompt = CONTEXT + "\n\n" + MapProtocol.INSTRUCTIONS + (a.isEmpty() ? "" : "\n\n" + a.prompt())
+                + (compaction.prompt().isEmpty() ? "" : "\n\n" + compaction.prompt());
         return AgentSession.Options.of(exe)
                 .withAppendSystemPrompt(prompt)
+                .withEnvironment(compaction.environment())
                 .withAddedFolders(a.folders())
                 .withPermissionPrompts()
                 .withModel(blankToNull(launch.model()))

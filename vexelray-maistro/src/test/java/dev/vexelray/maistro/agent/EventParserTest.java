@@ -91,6 +91,27 @@ class EventParserTest {
                 "it comes after the first turn's result, inside the compaction's own turn");
     }
 
+    /**
+     * An automatic compaction, from Claude Code 2.1.330 signed in with {@code CLAUDE_CODE_AUTO_COMPACT_WINDOW=60000},
+     * {@code CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50} and a {@code ## Compact Instructions} section asking the summary to
+     * end with a line of its own (real-auto-compact.jsonl, 2026-11-30): it comes at the start of the third turn,
+     * before that turn's reply, and the summary did as it was told.
+     */
+    @Test
+    void realAutomaticCompaction() {
+        List<String> lines = fixture("real-auto-compact.jsonl");
+        Recorder r = parseAll(lines);
+        AgentEvent.Compacted c = r.all(AgentEvent.Compacted.class).getFirst();
+        assertEquals("auto", c.trigger());
+        assertEquals(75960, c.preTokens());
+        assertEquals(5858, c.postTokens());
+        int at = r.kinds.indexOf("Compacted");
+        assertEquals(2, r.kinds.subList(0, at).stream().filter("Result"::equals).count(), "two turns before it");
+        assertTrue(r.kinds.subList(at, r.kinds.size()).contains("AssistantText"), "the turn's reply comes after");
+        assertTrue(lines.stream().anyMatch(l -> l.contains("\"type\":\"user\"") && l.contains("KEEPSAKE-7319")),
+                "the summary followed the compact instructions");
+    }
+
     @Test
     void realNotLoggedInTurn() {
         Recorder r = parseAll(fixture("real-not-logged-in.jsonl"));

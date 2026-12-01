@@ -1,0 +1,23 @@
+# Against a signed-in Claude Code, with -Dmaistro.compact=50% and -Dmaistro.compact.window=60000 in -Dapp.jvmArgs:
+# the context is past the threshold from the start, and Claude Code compacts by itself once two turns have ended, at
+# the start of the third. The transcript notes it.
+await composer
+await status.host running
+click composer
+type Without using any tools, reply with exactly: ONE.
+key ENTER
+await transcript MAISTRO ONE
+await status.agent idle
+click composer
+type Without using any tools, reply with exactly: TWO.
+key ENTER
+await transcript MAISTRO TWO
+await status.agent idle
+click composer
+type Without using any tools, reply with exactly: THREE.
+key ENTER
+await transcript The conversation filled the context and was compacted
+await transcript MAISTRO THREE
+await status.agent idle
+settle
+shot target/compact-real.png

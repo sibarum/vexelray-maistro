@@ -426,6 +426,9 @@ through `change_data` (the rows show "added by the agent"), then adds an asset, 
 `compact.txt`, with `fake-claude-compact.cmd`, adds a task, sends a message, then `/compact`, which the stand-in
 answers as Claude Code 2.1.330 does (`real-compact.jsonl`), then "after": the transcript notes "Compacted the conversation: 5,664 tokens to 2,245",
 and in `target/fake-claude-stdin.txt` only that last message begins with the lists.
+`compact-real.txt` sees an automatic one from a signed-in Claude Code, with `-Dmaistro.compact=50%`,
+`-Dmaistro.compact.window=60000` and `-Dmaistro.fork=off` in `-Dapp.jvmArgs` and `--model=claude-haiku-5-5`: the
+third of three one-word turns starts with a compaction, noted above its reply.
 
 The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `--host=local` and a home of its own.
 A fork waits for the conversation to rest, three minutes by default, so `fork.txt`, `fork-switch.txt`,
