@@ -188,6 +188,18 @@ class HostTest {
     }
 
     @Test
+    void aCompactionIsNotedInTheTranscript() {
+        host.lane(Host.MAIN).onCompacted(new AgentEvent.Compacted("manual", 5664, 2245, "s-1"));
+        host.lane(Host.MAIN).onCompacted(new AgentEvent.Compacted("auto", 180000, 31000, "s-1"));
+        List<Up.Note> notes = of(Up.Note.class);
+        assertEquals(List.of("Compacted the conversation: 5,664 tokens to 2,245, as a summary.",
+                        "The conversation filled the context and was compacted: 180,000 tokens to 31,000, as a summary."),
+                notes.stream().map(Up.Note::text).toList());
+        assertFalse(notes.getFirst().failed());
+        assertEquals(Host.MAIN, notes.getFirst().strand());
+    }
+
+    @Test
     void signingInAgainSendsTheKeptMessage() {
         host.account(false);
         host.say(say(Host.MAIN, "hello"));

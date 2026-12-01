@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -403,7 +404,8 @@ public final class Lane implements AgentListener {
     /**
      * Claude Code compacted the conversation: what the agent read of the lists is now at most a summary of it, so its
      * next message is given them again, as after a {@code --resume}. A compaction in the middle of a turn leaves the
-     * rest of that turn without them; the agent can still read them with {@code data}.
+     * rest of that turn without them; the agent can still read them with {@code data}. The transcript says so, as a
+     * note: a compaction is the agent forgetting, and nothing it does is hidden.
      */
     @Override
     public void onCompacted(AgentEvent.Compacted e) {
@@ -412,6 +414,16 @@ public final class Lane implements AgentListener {
         }
         LOG.info("strand {}'s Claude Code compacted its conversation ({}, {} tokens to {}): the session's data goes "
                 + "with its next message", id, e.trigger(), e.preTokens(), e.postTokens());
+        emit(Wire.NOTE, seq -> new Up.Note(seq, id, compacted(e), false));
+    }
+
+    /** The transcript's note of a compaction: who started it, and how much of the conversation is left. */
+    static String compacted(AgentEvent.Compacted e) {
+        String why = e.trigger().equals("manual") ? "Compacted the conversation"
+                : "The conversation filled the context and was compacted";
+        return e.preTokens() <= 0 ? why + "."
+                : String.format(Locale.ROOT, "%s: %,d tokens to %,d, as a summary.", why, e.preTokens(),
+                        e.postTokens());
     }
 
     @Override

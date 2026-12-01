@@ -13,6 +13,7 @@ await status.agent idle
 click composer
 type /compact
 key ENTER
+await transcript Compacted the conversation: 5,664 tokens to 2,245, as a summary.
 await status.agent idle
 click composer
 type after

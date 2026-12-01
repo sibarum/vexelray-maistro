@@ -424,7 +424,8 @@ require:
    (`SessionData.prompt`: each heading and item with its id, ticked or not, and the version), once; the transcript
    keeps what the person said. The first message after Claude Code compacts the conversation begins with them too
    (its `system/compact_boundary`, recorded from 2.1.330 in `real-compact.jsonl`); a compaction in the middle of a turn
-   leaves the rest of that turn without the lists, which the agent can still read with `data`. An item's text
+   leaves the rest of that turn without the lists, which the agent can still read with `data`. The transcript notes each
+   compaction, manual or automatic, with the conversation's tokens before and after. An item's text
    wraps, and is edited from its own icon, as a heading's name is.
 7. **The fork**, and its measured cost. Split in two:
    *7a built 2026-11-30: the fork runs, and is measured.* `host/Fork`: after a turn of the main strand ends with a

@@ -424,8 +424,8 @@ that item, then stops the host (Ctrl+Shift+Q) and resumes: the lists come back f
 through `change_data` (the rows show "added by the agent"), then adds an asset, which starts the agent again with
 `--resume`: the next message reaches it beginning with the lists (`target/fake-claude-stdin.txt`).
 `compact.txt`, with `fake-claude-compact.cmd`, adds a task, sends a message, then `/compact`, which the stand-in
-answers as Claude Code 2.1.330 does (`real-compact.jsonl`), then "after": in `target/fake-claude-stdin.txt` only that
-last message begins with the lists, and the host's log says "compacted its conversation".
+answers as Claude Code 2.1.330 does (`real-compact.jsonl`), then "after": the transcript notes "Compacted the conversation: 5,664 tokens to 2,245",
+and in `target/fake-claude-stdin.txt` only that last message begins with the lists.
 
 The fork that keeps the lists current is checked with `fake-claude-fork.cmd`, `--host=local` and a home of its own.
 A fork waits for the conversation to rest, three minutes by default, so `fork.txt`, `fork-switch.txt`,
