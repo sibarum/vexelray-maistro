@@ -10,8 +10,6 @@ layout and look are in [gui-design-guide.md](gui-design-guide.md).
 
 ## Next
 
-- [ ] In the context pane's narrow column a list's items wrap to many lines beside their three icons: show the edit
-      and remove icons only for the item in focus, or put them on a row of their own.
 - [ ] What a compaction's summary keeps is set only at launch (`-Dmaistro.compact.keep`); the window shows and
       changes when it compacts, per conversation, not what it keeps.
 - [ ] Session data in the window: move an item or a heading by hand, and undo a change from the log (`data.jsonl`

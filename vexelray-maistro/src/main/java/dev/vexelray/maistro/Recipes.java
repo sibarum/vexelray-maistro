@@ -77,10 +77,12 @@ final class Recipes {
      * session is committed on whichever thread made it, and a widget may be written on the GUI thread only, so a
      * commit says {@link Changed} and {@link Screen} redraws in the next frame. What is remembered for next time is
      * noted on the same thread, and written to disk by a job.
+ * A list row's ⋯ menu sends a {@link ListAction} through {@code lists}, which {@link Screen} hears.
      */
     @Provides
-    Ui ui(Gui gui, Model model, TitleBar titleBar, Session session, Sender<Changed> changed) {
-        Ui ui = new Ui(gui, new Motion(gui), model, titleBar);
+    Ui ui(Gui gui, Model model, TitleBar titleBar, Session session, Sender<Changed> changed,
+          Sender<ListAction> lists) {
+        Ui ui = new Ui(gui, new Motion(gui), model, titleBar, lists);
         model.onChange(doc -> {
             changed.send(new Changed(model.version()));
             session.remember();

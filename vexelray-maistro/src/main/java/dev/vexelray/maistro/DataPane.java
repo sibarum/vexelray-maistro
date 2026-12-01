@@ -4,6 +4,7 @@ import dev.vexelray.maistro.author.Author;
 import dev.vexelray.gui.core.Gui;
 import dev.vexelray.gui.core.Keyed;
 import dev.vexelray.gui.core.Node;
+import dev.vexelray.gui.core.input.Menu;
 import dev.vexelray.gui.core.layout.LayoutEnums.AlignItems;
 import dev.vexelray.gui.core.layout.Length;
 import dev.vexelray.gui.core.style.Role;
@@ -14,6 +15,7 @@ import dev.vexelray.gui.widget.TextField;
 import dev.vexelray.maistro.data.Change;
 import dev.vexelray.maistro.data.SessionData;
 import dev.vexelray.maistro.session.Forking;
+import sibarum.atchung.Sender;
 import sibarum.atchung.Subscription;
 
 import java.util.ArrayList;
@@ -30,10 +32,15 @@ import java.util.function.Predicate;
  * still there keeps its node, changed in place, so a field being typed in is not lost to a change elsewhere, the
  * agent's included. Every edit is a {@link Change} handed to {@link #onChange}'s sender, which says whether it went;
  * nothing here changes the data itself: what the host applies comes back and is shown.
+ *
+ * <p>A row's less frequent actions (rename or edit, remove) are in its ⋯ menu rather than icons of their own, so an item
+ * in this narrow column keeps the width to read on one or two lines. A menu line sends a {@link ListAction}, which
+ * {@link Screen} hands back to {@link #act} on the GUI thread.
  */
 final class DataPane {
 
     private final Gui gui;
+    private final Sender<ListAction> lists;
     private final Node root;
     private final Keyed<SessionData.Heading> sections;
     private final Map<String, HeadingView> headings = new HashMap<>();
@@ -50,8 +57,9 @@ final class DataPane {
     /** How many headings, and how many items under each, the landmarks were last set for: the rest are cleared. */
     private final List<Integer> marked = new ArrayList<>();
 
-    DataPane(Gui gui) {
+    DataPane(Gui gui, Sender<ListAction> lists) {
         this.gui = gui;
+        this.lists = lists;
         Node list = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH);
         sections = list.keyed(SessionData.Heading::id, this::build);
         headingField = new TextField(gui, "");
@@ -97,6 +105,34 @@ final class DataPane {
     void onFork(java.util.function.Consumer<Boolean> switchTo, Runnable updateNow) {
         this.switchTo = switchTo;
         this.updateNow = updateNow;
+    }
+
+    /** Do what a row's menu line asked, if its heading or item is still there. */
+    void act(ListAction a) {
+        a.op().on(this, a);
+    }
+
+    void rename(String heading) {
+        HeadingView v = headings.get(heading);
+        if (v != null) {
+            v.rename();
+        }
+    }
+
+    void removeHeading(String heading) {
+        send.test(Change.removeHeading(heading));
+    }
+
+    void edit(String heading, String item) {
+        HeadingView v = headings.get(heading);
+        ItemView i = v == null ? null : v.items.get(item);
+        if (i != null) {
+            i.edit();
+        }
+    }
+
+    void removeItem(String item) {
+        send.test(Change.removeItem(item));
     }
 
     /** Bring the lists up to {@code data}. Called on every change to the model; does nothing unless the data changed. */
@@ -153,8 +189,8 @@ final class DataPane {
     }
 
     private void clearHeading(int h, int items) {
-        for (String l : new String[] {Landmarks.data(h), Landmarks.dataName(h), Landmarks.dataRename(h), Landmarks.dataNameField(h),
-                Landmarks.dataRemove(h), Landmarks.dataAdd(h), Landmarks.dataField(h)}) {
+        for (String l : new String[] {Landmarks.data(h), Landmarks.dataName(h), Landmarks.dataMore(h),
+                Landmarks.dataNameField(h), Landmarks.dataAdd(h), Landmarks.dataField(h)}) {
             gui.clearLandmark(l);
         }
         for (int i = 1; i <= items; i++) {
@@ -164,7 +200,7 @@ final class DataPane {
 
     private void clearItem(int h, int i) {
         for (String l : new String[] {Landmarks.dataItem(h, i), Landmarks.dataTick(h, i), Landmarks.dataText(h, i),
-                Landmarks.dataEdit(h, i), Landmarks.dataTextField(h, i), Landmarks.dataItemRemove(h, i)}) {
+                Landmarks.dataItemMore(h, i), Landmarks.dataTextField(h, i)}) {
             gui.clearLandmark(l);
         }
     }
@@ -187,9 +223,9 @@ final class DataPane {
         final String id;
         final Node root;
         final Node name;
-        final IconButton rename;
+        /** Rename, and Remove while it has no items. */
+        final IconButton more;
         final TextField nameField;
-        final IconButton remove;
         final IconButton add;
         final Node top;
         final TextField field;
@@ -204,22 +240,15 @@ final class DataPane {
             name = gui.text("").font(Type.MONO).textSize(Type.LABEL).textColor(gui.theme().color(Role.DIM))
                     .wordWrap(true).width(Length.grow(1f));
             add = new IconButton(gui, Icon.PLUS, "Add an item").size(Type.TARGET, Type.ICON);
-            rename = new IconButton(gui, Icon.EDIT, "Rename").size(Type.TARGET, Type.ICON);
-            remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON);
+            more = new IconButton(gui, Icon.MORE, "More").size(Type.TARGET, Type.ICON);
             nameField = new TextField(gui, "");
             nameField.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
             top = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
-                    .children(name, add.node(), rename.node(), remove.node());
+                    .children(name, add.node(), more.node());
             Node list = gui.column().width(Length.FILL).alignItems(AlignItems.STRETCH);
             rows = list.keyed(SessionData.Item::id, this::build);
             field = new TextField(gui, "");
             field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
-            presses.add(Presses.on(gui, rename, () -> {
-                nameField.text(now.name());
-                top.visible(false);
-                nameField.node().visible(true);
-                gui.focus(nameField.node());
-            }));
             presses.add(Presses.submitted(gui, nameField, text -> {
                 nameField.node().visible(false);
                 top.visible(true);
@@ -227,7 +256,6 @@ final class DataPane {
                     send.test(Change.renameHeading(id, text));
                 }
             }));
-            presses.add(Presses.on(gui, remove, () -> send.test(Change.removeHeading(id))));
             presses.add(Presses.on(gui, add, () -> {
                 field.node().visible(true);
                 gui.focus(field.node());
@@ -248,19 +276,30 @@ final class DataPane {
             now = h;
             name.text(h.name());
             add.tip("Add an item to " + h.name());
-            rename.tip("Rename " + h.name());
-            // Kept in place while it cannot be used, so the icons beside it do not move as items come and go.
-            remove.enabled(h.items().isEmpty()).tip(h.items().isEmpty() ? "Take " + h.name() + " out"
-                    : "Take its items out first to remove " + h.name());
+            more.tip("Rename or remove " + h.name());
+            // Remove stays in the menu, greyed, while it cannot be used, so the menu does not change shape as items
+            // come and go.
+            more.menu(Menu.builder()
+                    .item(Icon.EDIT, "Rename", lists, new ListAction(ListAction.Op.RENAME, id, ""))
+                    .item(Icon.CLOSE, h.items().isEmpty() ? "Remove" : "Remove (take its items out first)",
+                            h.items().isEmpty(), lists, new ListAction(ListAction.Op.REMOVE_HEADING, id, ""))
+                    .build());
             rows.reconcile(h.items(), (i, node) -> items.get(i.id()).show(i));
+        }
+
+        /** Turn the name into a field to change it in. */
+        void rename() {
+            nameField.text(now.name());
+            top.visible(false);
+            nameField.node().visible(true);
+            gui.focus(nameField.node());
         }
 
         void mark(int h, int had) {
             gui.landmark(Landmarks.data(h), root);
             gui.landmark(Landmarks.dataName(h), name);
-            gui.landmark(Landmarks.dataRename(h), rename.node());
+            gui.landmark(Landmarks.dataMore(h), more.node());
             gui.landmark(Landmarks.dataNameField(h), nameField.node());
-            gui.landmark(Landmarks.dataRemove(h), remove.node());
             gui.landmark(Landmarks.dataAdd(h), add.node());
             gui.landmark(Landmarks.dataField(h), field.node());
             List<SessionData.Item> is = now.items();
@@ -278,7 +317,7 @@ final class DataPane {
             if (old != null) {
                 old.close();
             }
-            ItemView v = new ItemView(i.id());
+            ItemView v = new ItemView(id, i.id());
             items.put(i.id(), v);
             return v.root;
         }
@@ -296,32 +335,30 @@ final class DataPane {
         final Node root;
         final IconButton tick;
         final Node text;
-        final IconButton edit;
+        /** Edit, and Remove: the row's one button besides its tick, so the text keeps the width. */
+        final IconButton more;
         final TextField field;
         final Node who;
-        final IconButton remove;
         final List<Subscription> presses = new ArrayList<>();
         SessionData.Item now;
 
-        ItemView(String id) {
+        ItemView(String heading, String id) {
             tick = new IconButton(gui, Icon.CHECK, "Done").size(Type.TARGET, Type.ICON).toggle(true);
-            // Plain wrapping text, edited from its own icon as a heading is: a long item wraps rather than running
-            // into the buttons beside it.
+            // Plain wrapping text, edited from the row's menu as a heading is renamed from its own: a long item wraps
+            // rather than running into the button beside it.
             text = gui.text("").font(Type.UI).textSize(Type.CODE).textColor(gui.theme().color(Role.INK))
                     .wordWrap(true).width(Length.FILL);
-            edit = new IconButton(gui, Icon.EDIT, "Edit").size(Type.TARGET, Type.ICON);
             field = new TextField(gui, "");
             field.node().width(Length.FILL).font(Type.UI).textSize(Type.CODE).visible(false);
             who = gui.text("added by the agent").font(Type.MONO).textSize(Type.LABEL)
                     .textColor(gui.theme().color(Role.DIM));
-            remove = new IconButton(gui, Icon.CLOSE, "Remove").size(Type.TARGET, Type.ICON);
+            // The menu names this item by id, so it is declared once: its lines do not change with the item.
+            more = new IconButton(gui, Icon.MORE, "More").size(Type.TARGET, Type.ICON).tip("Edit or remove this item")
+                    .menu(Menu.builder()
+                            .item(Icon.EDIT, "Edit", lists, new ListAction(ListAction.Op.EDIT, heading, id))
+                            .item(Icon.CLOSE, "Remove", lists, new ListAction(ListAction.Op.REMOVE_ITEM, heading, id))
+                            .build());
             presses.add(Presses.on(gui, tick, () -> send.test(Change.tickItem(id, !now.done()))));
-            presses.add(Presses.on(gui, edit, () -> {
-                field.text(now.text());
-                text.visible(false);
-                field.node().visible(true);
-                gui.focus(field.node());
-            }));
             presses.add(Presses.submitted(gui, field, t -> {
                 field.node().visible(false);
                 text.visible(true);
@@ -329,12 +366,19 @@ final class DataPane {
                     send.test(Change.editItem(id, t));
                 }
             }));
-            presses.add(Presses.on(gui, remove, () -> send.test(Change.removeItem(id))));
             Node words = gui.column().width(Length.grow(1f)).alignItems(AlignItems.STRETCH)
                     .children(text, field.node(), who);
             // Who added it goes under the text, not beside it, so a long item never runs into it.
             root = gui.row().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.CENTER)
-                    .children(tick.node(), words, edit.node(), remove.node());
+                    .children(tick.node(), words, more.node());
+        }
+
+        /** Turn the text into a field to change it in. */
+        void edit() {
+            field.text(now.text());
+            text.visible(false);
+            field.node().visible(true);
+            gui.focus(field.node());
         }
 
         void show(SessionData.Item i) {
@@ -343,18 +387,15 @@ final class DataPane {
             tick.ink(i.done() ? Role.DIM : Role.FAINT);
             tick.on(i.done()).tip(i.done() ? "Done: press to mark it not done" : "Press to mark it done");
             text.text(i.text());
-            edit.tip("Edit this item");
             who.text(i.by() == Author.FORK ? "added by the fork" : "added by the agent").visible(i.by() != Author.PERSON);
-            remove.tip("Take this item out");
         }
 
         void mark(int h, int i) {
             gui.landmark(Landmarks.dataItem(h, i), root);
             gui.landmark(Landmarks.dataTick(h, i), tick.node());
             gui.landmark(Landmarks.dataText(h, i), text);
-            gui.landmark(Landmarks.dataEdit(h, i), edit.node());
+            gui.landmark(Landmarks.dataItemMore(h, i), more.node());
             gui.landmark(Landmarks.dataTextField(h, i), field.node());
-            gui.landmark(Landmarks.dataItemRemove(h, i), remove.node());
         }
 
         void close() {

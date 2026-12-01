@@ -310,3 +310,14 @@ answered `ok 0,0`: nothing was focused, the typed `seventy` and Enter went nowhe
 What it costs: a script that clicks below a fold passes or fails by timing, and the failure points at the `await`
 after it, not at the click. What the framework could do: have `click` answer `err` when the point it would press is
 outside every window (0,0 is the frame's corner, not the field), and reveal as `go` does before it takes the point.
+
+## FN-19 · A dropped menu's lines have no role, so a script can name them only by their words 🔬
+
+The context pane's list rows moved their Edit, Rename and Remove into an `IconButton.menu`. In `data.txt`, after
+`click data.2.2.more`, `find Edit` lists the dropped line as `324 - "Edit"`: a role of `-`. So the script says
+`click "Edit"` and `click "Remove"`, which would also match any other node of that exact name on screen, rather than
+`menuitem "Remove"` (ottermate.md, *Find something, and go to it*: `button "Save"` adds the role). It worked here
+because nothing else on screen is named exactly so. Measured on 2026-12-01.
+
+What the framework could do: give a `ContextMenu`'s lines the role `menuitem`, and the dropped menu `menu`, as a
+button's node has `button`, so a selector can say which kind of thing it means.

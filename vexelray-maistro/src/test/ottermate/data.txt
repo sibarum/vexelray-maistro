@@ -11,19 +11,28 @@ key ENTER
 await data.2.2.text Write the tests
 click data.2.1.tick
 settle
-click data.2.2.edit
+go data.2.2.more
+click data.2.2.more
+settle
+click "Edit"
 settle
 key CTRL+A
 type Write the unit tests
 key ENTER
 await data.2.2.text Write the unit tests
-click data.4.rename
+go data.4.more
+click data.4.more
+settle
+click "Rename"
 settle
 key CTRL+A
 type Choices
 key ENTER
 await data.4.name Choices
-click data.5.remove
+go data.5.more
+click data.5.more
+settle
+click "Remove"
 settle
 click data.heading.field
 type Risks
@@ -34,7 +43,10 @@ settle
 type The disk fills
 key ENTER
 await data.5.1.text The disk fills
-click data.5.1.remove
+go data.5.1.more
+click data.5.1.more
+settle
+click "Remove"
 settle
 tree
 shot target/data.png

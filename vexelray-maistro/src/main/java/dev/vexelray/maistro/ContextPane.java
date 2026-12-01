@@ -18,6 +18,7 @@ import dev.vexelray.maistro.assets.Asset;
 import dev.vexelray.maistro.assets.Assets;
 import dev.vexelray.maistro.map.Edge;
 import dev.vexelray.maistro.map.MapGraph;
+import sibarum.atchung.Sender;
 import sibarum.atchung.Subscription;
 
 import java.util.ArrayList;
@@ -72,7 +73,7 @@ final class ContextPane {
     private volatile Consumer<String> removeAsset = address -> { };
     private volatile BiConsumer<String, String> noteAsset = (address, note) -> { };
 
-    ContextPane(Gui gui) {
+    ContextPane(Gui gui, Sender<ListAction> lists) {
         this.gui = gui;
         assetRows = gui.column().width(Length.FILL).gap(Type.TIGHT).alignItems(AlignItems.STRETCH);
         assetsNone = note("Nothing yet. A folder here is one the agent may change things in, as in its working "
@@ -89,7 +90,7 @@ final class ContextPane {
         Node assetsSection = section("ASSETS", assetRows, assetsNone,
                 note("Add a folder, a file or a web address:"), addRow);
         gui.landmark(Landmarks.CONTEXT_ASSETS, assetsSection);
-        data = new DataPane(gui);
+        data = new DataPane(gui, lists);
         focus = gui.text("").font(Type.UI).textSize(Type.BODY).textColor(gui.theme().color(Role.INK))
                 .wordWrap(true).width(Length.FILL);
         gui.landmark(Landmarks.CONTEXT_FOCUS, focus);

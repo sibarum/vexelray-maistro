@@ -10,6 +10,7 @@ import dev.vexelray.gui.core.style.Role;
 import dev.vexelray.gui.widget.Cue;
 import dev.vexelray.gui.widget.StatusBar;
 import dev.vexelray.gui.widget.TitleBar;
+import sibarum.atchung.Sender;
 
 /**
  * The window, left to right as the design canvas lays it out: the icon rail, the conversation, the mind map (the
@@ -35,7 +36,7 @@ final class Ui {
     private final Motion motion;
     private final Color danger;
 
-    Ui(Gui gui, Motion motion, Model model, TitleBar titleBar) {
+    Ui(Gui gui, Motion motion, Model model, TitleBar titleBar, Sender<ListAction> lists) {
         this.titleBar = titleBar;
         this.motion = motion;
         this.danger = gui.theme().color(Role.DANGER);
@@ -56,7 +57,7 @@ final class Ui {
         rail = new PaneRail(gui, model::toggle);
         conversation = new ConversationPane(gui, model::unanchor);
         map = new MapPane(gui, model::pick);
-        context = new ContextPane(gui);
+        context = new ContextPane(gui, lists);
 
         Node body = gui.row()
                 .width(Length.FILL).height(Length.grow(1f))

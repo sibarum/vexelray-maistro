@@ -102,6 +102,12 @@ final class Screen {
         intent.command().on(this);
     }
 
+    /** A line chosen from a list row's ⋯ menu in the context pane: the data pane does it. */
+    @Subscribe
+    public void listAction(ListAction action) {
+        ui.context().data().act(action);
+    }
+
     // ------------------------------------------------------------------ what the jobs answer
 
     @Subscribe

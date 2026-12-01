@@ -149,19 +149,14 @@ final class Landmarks {
         return "data." + h + ".name";
     }
 
-    /** The button that turns the {@code h}th heading's name into {@link #dataNameField}. */
-    static String dataRename(int h) {
-        return "data." + h + ".rename";
+    /** The {@code h}th heading's ⋯ menu button: Rename (into {@link #dataNameField}), and Remove while it is empty. */
+    static String dataMore(int h) {
+        return "data." + h + ".more";
     }
 
     /** The field the {@code h}th heading is renamed in: Enter keeps it. */
     static String dataNameField(int h) {
         return "data." + h + ".namefield";
-    }
-
-    /** The button taking the {@code h}th heading out: enabled only while it has no items. */
-    static String dataRemove(int h) {
-        return "data." + h + ".remove";
     }
 
     /** The button beside the {@code h}th heading that opens {@link #dataField}. */
@@ -189,19 +184,14 @@ final class Landmarks {
         return dataItem(h, i) + ".text";
     }
 
-    /** The button that turns the {@code i}th item's text into {@link #dataTextField}. */
-    static String dataEdit(int h, int i) {
-        return dataItem(h, i) + ".edit";
+    /** The {@code i}th item's ⋯ menu button: Edit (into {@link #dataTextField}) and Remove. */
+    static String dataItemMore(int h, int i) {
+        return dataItem(h, i) + ".more";
     }
 
     /** The field the {@code i}th item is changed in: Enter keeps it. */
     static String dataTextField(int h, int i) {
         return dataItem(h, i) + ".textfield";
-    }
-
-    /** The button taking the {@code i}th item out. */
-    static String dataItemRemove(int h, int i) {
-        return dataItem(h, i) + ".remove";
     }
 
     /**

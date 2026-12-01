@@ -450,7 +450,8 @@ require:
    (its `system/compact_boundary`, recorded from 2.1.330 in `real-compact.jsonl`); a compaction in the middle of a turn
    leaves the rest of that turn without the lists, which the agent can still read with `data`. The transcript notes each
    compaction, manual or automatic, with the conversation's tokens before and after. An item's text
-   wraps, and is edited from its own icon, as a heading's name is.
+   wraps, and is edited or removed from its row's ⋯ menu, as a heading is renamed or removed from its own; the row keeps
+   only its tick and that button beside the text (`ListAction`, heard by `Screen`).
 7. **The fork**, and its measured cost. Split in two:
    *7a built 2026-11-30: the fork runs, and is measured.* `host/Fork`: after a turn of the main strand ends with a
    session id, one fork at a time (one more after it for any turns that ended meanwhile), on the host's work, started
